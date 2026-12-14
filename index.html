@@ -1,0 +1,1573 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Křížkový steh – generátor šablon</title>
+<meta name="claude:search" content="Webová aplikace, která z nahraného obrázku vytvoří šablonu (předlohu) pro křížkový steh s paletou vyšívacích přízí DMC. Uživatel ořízne obrázek, zvolí počet barev, velikost v křížcích a hustotu látky Aida, prohlíží mřížku se symboly a legendou a exportuje do PDF, PNG nebo JSON. Ovládací panel vlevo, velký náhled mřížky vpravo, výrazný červený pruh nahoře. Podobné jako generátory vyšívacích vzorů a cross stitch pattern makers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121317);--panel:light-dark(#f7f7f8,#1a1c21);--ink:light-dark(#1b1d24,#eceef2);--mute:light-dark(#5d616c,#a4a8b3);--line:light-dark(#dfe1e5,#2d3038);--red:#b71f33;--redd:light-dark(#b71f33,#d8414f);--blue:#13477d;--stage:light-dark(#e7e8eb,#24262c);--chip:light-dark(#ffffff,#22252b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,system-ui,sans-serif;line-height:1.1;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #2d7ff9;outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--red);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:12px 20px}
+header h1{font-size:clamp(22px,3vw,30px)}
+header p{margin:0;opacity:.9;font-size:14px;flex:1 1 260px}
+header .acts{display:flex;gap:8px;flex-wrap:wrap}
+.hb{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.45);color:#fff;border-radius:8px;padding:9px 14px;min-height:44px}
+.hb:hover{background:rgba(255,255,255,.24)}
+</style>
+<header>
+  <h1>Křížkový steh</h1>
+  <p>Generátor šablon z obrázku. Vše se počítá ve vašem prohlížeči, obrázek nikam neodchází.</p>
+  <div class="acts">
+    <button class="hb" id="bSave" type="button">Uložit projekt</button>
+    <label class="hb" style="display:inline-flex;align-items:center;cursor:pointer">Načíst projekt<input id="fJson" type="file" accept=".json,application/json" hidden></label>
+  </div>
+</header>
+
+<style>
+.app{display:grid;grid-template-columns:350px minmax(0,1fr);min-height:calc(100vh - 70px)}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:14px 16px 30px;overflow:auto;max-height:calc(100vh - 70px);position:sticky;top:0}
+aside section{padding:14px 0;border-bottom:1px solid var(--line)}
+aside section:last-child{border-bottom:0}
+aside h2{font-size:18px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+aside h2 small{font:500 12px Inter,sans-serif;color:var(--mute)}
+.drop{display:flex;gap:12px;align-items:center;border:2px dashed var(--line);border-radius:12px;padding:12px;background:var(--chip);cursor:pointer}
+.drop.over{border-color:var(--redd);background:light-dark(#fff3f4,#2b1c1f)}
+.drop img{display:none}
+.prev{margin-top:10px;position:relative;border-radius:10px;overflow:hidden;background:var(--stage);border:1px solid var(--line);cursor:pointer}
+.prev canvas{display:block;width:100%;height:auto}
+.prev span{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;padding:3px 8px;border-radius:6px}
+.drop b{display:block}
+.drop span{font-size:13px;color:var(--mute)}
+.btn{background:var(--ink);color:var(--bg);border:0;border-radius:8px;padding:10px 14px;min-height:44px;font-weight:600}
+.btn.red{background:var(--red);color:#fff}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:8px 12px;min-height:40px;min-width:44px;font-weight:500}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.lbl{font-size:13px;color:var(--mute);margin:10px 0 6px}
+.sl{display:grid;grid-template-columns:72px minmax(0,1fr) 40px;gap:8px;align-items:center;margin:4px 0}
+.sl output{font-size:13px;text-align:right;color:var(--mute)}
+input[type=range]{width:100%;accent-color:var(--red);height:32px}
+input[type=number],input[type=text],select{background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:40px;font-size:16px}
+input[type=number]{width:90px}
+.chk{display:flex;gap:10px;align-items:center;min-height:40px}
+.chk input{width:20px;height:20px;accent-color:var(--red)}
+.out{background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px;font-size:14px}
+.out b{font-size:17px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--chip)}
+.seg button{border:0;background:transparent;padding:8px 12px;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.strip{display:flex;flex-wrap:wrap;gap:3px;margin-top:10px}
+.strip button{width:22px;height:22px;border-radius:5px;border:1px solid rgba(0,0,0,.2);padding:0}
+.strip button[aria-pressed=true]{outline:2px solid var(--redd);outline-offset:1px}
+.note{font-size:12.5px;color:var(--mute);margin:6px 0 0}
+@media(max-width:880px){.app{grid-template-columns:1fr}aside{max-height:none;position:static;border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+<div class="app">
+<aside>
+  <section>
+    <h2>1. Obrázek</h2>
+    <label class="drop" id="drop">
+      <img id="thumb" alt="">
+      <div><b>Vybrat obrázek</b><span id="fname">nebo jej sem přetáhněte (JPG, PNG, WEBP)</span></div>
+      <input id="fImg" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+    </label>
+    <div class="prev" id="prevBox" title="Kliknutím otevřete oříznutí"><canvas id="prevCv" aria-label="Náhled nahraného obrázku"></canvas><span id="prevInfo"></span></div>
+    <div class="row" style="margin-top:8px"><button class="btn ghost" type="button" id="bCropTab">Oříznout…</button><button class="btn red" type="button" id="bBgTab">Odstranit pozadí…</button><button class="btn ghost" type="button" id="bAdjReset">Vynulovat úpravy</button></div>
+    <div class="lbl">Úpravy před převodem</div>
+    <div class="sl"><label for="aB">Jas</label><input id="aB" type="range" min="-100" max="100" value="0"><output id="oB">0</output></div>
+    <div class="sl"><label for="aC">Kontrast</label><input id="aC" type="range" min="-100" max="100" value="0"><output id="oC">0</output></div>
+    <div class="sl"><label for="aS">Sytost</label><input id="aS" type="range" min="-100" max="100" value="0"><output id="oS">0</output></div>
+  </section>
+
+  <section>
+    <h2>2. Velikost <small>křížků na šířku</small></h2>
+    <div class="chips" id="cW"></div>
+    <div class="row" style="margin-top:8px"><label for="wCustom" class="note" style="margin:0">Vlastní:</label><input id="wCustom" type="number" min="10" max="500" step="1" value="100"><span class="note" style="margin:0">křížků</span></div>
+    <div class="lbl">Látka Aida (křížků na palec)</div>
+    <div class="chips" id="cCt"></div>
+    <div class="out" id="sizeOut"></div>
+  </section>
+
+  <section>
+    <h2>3. Barvy <small id="palInfo"></small></h2>
+    <div class="chips" id="cK"></div>
+    <div class="lbl">Paleta</div>
+    <div class="seg" id="segPal"><button type="button" data-p="dmc">Jen DMC příze</button><button type="button" data-p="free">Volné barvy</button></div>
+    <label class="chk"><input type="checkbox" id="xDither"> Ditherování (Floyd–Steinberg)</label>
+    <label class="chk"><input type="checkbox" id="xClean"> Odstranit osamocené stehy</label>
+    <div class="strip" id="strip"></div>
+    <p class="note">500 barev je jen ve „Volných barvách“; čistě z DMC jich je k dispozici asi 430.</p>
+    <p class="note" id="opsInfo"></p>
+  </section>
+
+  <section>
+    <h2>4. Zobrazení</h2>
+    <div class="seg" id="segView"><button type="button" data-v="color">Barvy</button><button type="button" data-v="sym">Symboly</button><button type="button" data-v="both">Barvy + symboly</button></div>
+    <label class="chk"><input type="checkbox" id="xCenter"> Zvýraznit středové čáry</label>
+  </section>
+
+  <section>
+    <h2>5. Export</h2>
+    <label class="lbl" for="pName" style="display:block">Název vzoru</label>
+    <input id="pName" type="text" style="width:100%">
+    <div class="lbl">PDF – styl vzoru</div>
+    <div class="seg" id="segPdf"><button type="button" data-s="bw">Symboly (ČB)</button><button type="button" data-s="color">Barvy + symboly</button></div>
+    <div class="row" style="margin-top:10px;gap:14px">
+      <label class="note" style="margin:0">Políčko <select id="pCell"><option value="2.5">2,5 mm</option><option value="3">3 mm</option><option value="3.5">3,5 mm</option><option value="4">4 mm</option><option value="5">5 mm</option></select></label>
+      <label class="note" style="margin:0">Překryv <select id="pOv"><option>0</option><option>1</option><option>2</option><option>3</option><option>5</option></select> řádků</label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn red" type="button" id="bPdf">Stáhnout PDF</button>
+      <button class="btn ghost" type="button" id="bPngC">PNG barevný</button>
+      <button class="btn ghost" type="button" id="bPngB">PNG symboly ČB</button>
+    </div>
+    <p class="note" id="pdfInfo"></p>
+  </section>
+</aside>
+
+<style>
+main{display:flex;flex-direction:column;min-width:0}
+.tabs{display:flex;gap:2px;padding:8px 12px 0;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{border:0;background:transparent;padding:10px 14px;min-height:44px;border-bottom:3px solid transparent;font-weight:600;color:var(--mute);white-space:nowrap}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--red)}
+.pane{display:none;flex:1;min-height:0;position:relative}
+.pane.on{display:flex;flex-direction:column}
+.stage{position:relative;flex:1;min-height:420px;height:calc(100vh - 70px - 54px - 44px);background:var(--stage);overflow:hidden}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#pv{cursor:grab}#pv:active{cursor:grabbing}
+#ccv.bg{cursor:crosshair}
+.bar[hidden]{display:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 12px;border-top:1px solid var(--line);font-size:13px;color:var(--mute);min-height:44px}
+.bar .zb{width:40px;height:36px;border:1px solid var(--line);background:var(--chip);border-radius:8px;font-size:18px}
+.bar #status{flex:1 1 220px;color:var(--ink)}
+#prog{position:absolute;left:0;right:0;top:0;z-index:5;background:light-dark(rgba(255,255,255,.92),rgba(18,19,23,.92));padding:8px 14px;display:flex;gap:12px;align-items:center;font-size:13px;border-bottom:1px solid var(--line)}
+#prog[hidden]{display:none}
+#prog .pb{flex:1;height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+#prog i{display:block;height:100%;width:0;background:var(--red);transition:width .15s}
+.wrap{padding:18px 20px 30px}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}
+.cmp figure{margin:0}
+.cmp canvas{width:100%;height:auto;display:block;border-radius:6px;border:1px solid var(--line);background:#fff}
+#cmpB{image-rendering:pixelated}
+.cmp figcaption{font-size:13px;color:var(--mute);margin-top:6px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:50;max-width:90vw;font-size:14px}
+#toast[hidden]{display:none}
+@media(max-width:880px){.stage{height:72vh;min-height:360px}}
+</style>
+<main>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-t="pat" aria-selected="true">Šablona</button>
+    <button role="tab" data-t="cmp">Porovnání</button>
+    <button role="tab" data-t="crop">Oříznutí</button>
+    <button role="tab" data-t="leg">Legenda a materiál</button>
+    <button role="tab" data-t="size">Tabulka velikostí</button>
+  </div>
+  <div style="position:relative;flex:1;display:flex;flex-direction:column">
+  <div id="prog" hidden><span id="progT">Počítám…</span><div class="pb"><i id="progI"></i></div></div>
+
+  <div class="pane on" id="t-pat">
+    <div class="stage"><canvas id="pv"></canvas></div>
+    <div class="bar">
+      <button class="zb" type="button" id="zOut" aria-label="Oddálit">−</button>
+      <button class="zb" type="button" id="zIn" aria-label="Přiblížit">+</button>
+      <button class="btn ghost" type="button" id="zFit" style="min-height:36px;padding:6px 12px">Celý vzor</button>
+      <span id="status">Kolečkem myši nebo dvěma prsty přibližujte, tažením posouvejte.</span>
+    </div>
+  </div>
+
+  <div class="pane" id="t-cmp">
+    <div class="wrap">
+      <div class="cmp">
+        <figure><canvas id="cmpA"></canvas><figcaption>Originál (oříznutý, s úpravami)</figcaption></figure>
+        <figure><canvas id="cmpB"></canvas><figcaption id="cmpBc">Šablona</figcaption></figure>
+      </div>
+    </div>
+  </div>
+
+  <div class="pane" id="t-crop">
+    <div class="bar" style="border-top:0;border-bottom:1px solid var(--line)">
+      <div class="seg" id="segCm"><button type="button" data-m="crop">Výřez</button><button type="button" data-m="bg">Odstranit pozadí</button></div>
+    </div>
+    <div class="bar" id="bgTools" hidden style="border-top:0;border-bottom:1px solid var(--line)">
+      <button class="btn red" type="button" id="bgAuto" style="min-height:36px;padding:6px 12px">Automaticky odstranit pozadí</button>
+      <div class="seg" id="segTool"><button type="button" data-tool="wandRm">Hůlka: odstranit</button><button type="button" data-tool="wandAdd">Hůlka: vrátit</button><button type="button" data-tool="brushRm">Štětec: odstranit</button><button type="button" data-tool="brushAdd">Štětec: vrátit</button></div>
+      <label>Tolerance <input id="bgTol" type="range" min="4" max="60" value="18" style="width:110px;vertical-align:middle"> <output id="oTol">18</output></label>
+      <label>Štětec <input id="bgBrush" type="range" min="4" max="90" value="24" style="width:100px;vertical-align:middle"></label>
+      <button class="sb" type="button" id="bgUndo">Zpět</button>
+      <button class="sb" type="button" id="bgFit">Oříznout na objekt</button>
+      <button class="sb" type="button" id="bgClear">Zrušit odstranění</button>
+      <span id="bgInfo" style="flex-basis:100%">Automatika najde pozadí podle barev u okrajů obrázku. Zbytky odstraňte hůlkou (klik do plochy) nebo štětcem. Šachovnice = nevyšívá se.</span>
+    </div>
+    <div class="bar" id="cropTools" style="border-top:0;border-bottom:1px solid var(--line)">
+      <label>Poměr stran <select id="aspect">
+        <option value="free">Volný</option><option value="lock">Zamknout aktuální</option>
+        <option value="1">1 : 1</option><option value="1.3333">4 : 3</option><option value="0.75">3 : 4</option>
+        <option value="1.5">3 : 2</option><option value="0.6667">2 : 3</option><option value="1.7778">16 : 9</option><option value="0.5625">9 : 16</option>
+        <option value="0.7071">A4 na výšku</option><option value="1.4142">A4 na šířku</option></select></label>
+      <button class="btn ghost" type="button" id="cropReset" style="min-height:36px;padding:6px 12px">Celý obrázek</button>
+      <span id="cropInfo">Tažením myší vyberte oblast, rohy ji zvětšíte, uvnitř ji posunete.</span>
+    </div>
+    <div class="stage"><canvas id="ccv"></canvas></div>
+  </div>
+
+<style>
+table{border-collapse:collapse;width:100%}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:12.5px;color:var(--mute);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.sw{display:inline-flex;width:30px;height:30px;border-radius:6px;align-items:center;justify-content:center;font-weight:700;font-size:15px;letter-spacing:-.5px;border:1px solid rgba(0,0,0,.18)}
+#legT tr.hl td{background:light-dark(#fff4d6,#3a3220)}
+#legT tbody tr{cursor:pointer}
+.sb{border:1px solid var(--line);background:var(--chip);border-radius:8px;padding:6px 10px;min-height:36px}
+.tot{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:0 0 18px}
+.tot div{background:var(--panel);border-radius:12px;padding:12px 14px}
+.tot b{display:block;font:700 26px Outfit,sans-serif;line-height:1.1}
+.tot span{font-size:13px;color:var(--mute)}
+#sizeT td.cur{background:var(--red);color:#fff;font-weight:600}
+#sizeT tr.cur th{color:var(--redd)}
+#sizeT td small{display:block;opacity:.75;font-size:11.5px}
+</style>
+  <div class="pane" id="t-leg">
+    <div class="wrap">
+      <div class="tot" id="totals"></div>
+      <div class="row" style="margin-bottom:10px">
+        <button class="btn" type="button" id="bMerge" disabled>Sloučit vybrané</button>
+        <button class="btn ghost" type="button" id="bOpsReset">Zrušit úpravy palety</button>
+        <label class="note" style="margin:0 0 0 auto">Rychlost <input id="speed" type="number" min="10" max="2000" value="120"> křížků/hod</label>
+      </div>
+      <p class="note" style="margin:0 0 10px">Kliknutím na řádek zvýrazníte barvu ve vzoru. Zaškrtněte dvě a více barev a sloučíte je do té nejčastější. Přadénka: cca 1 přadénko (8 m) na 1 600 křížků na Aidě 14 při 2 vláknech, přepočteno podle zvolené látky.</p>
+      <div class="scroll"><table id="legT"><thead><tr><th></th><th>Symbol</th><th>DMC</th><th>Název</th><th class="n">Křížků</th><th class="n">Přadénka</th><th></th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+
+  <div class="pane" id="t-size">
+    <div class="wrap">
+      <h2 style="font-size:24px;margin-bottom:6px">Výsledná velikost výšivky</h2>
+      <p class="note" style="margin:0 0 14px">Velikost = počet křížků ÷ ct × 2,54 cm. Pod každou hodnotou je doporučená velikost látky s okrajem 5 cm na každé straně. Kliknutím na buňku nastavení převezmete.</p>
+      <div class="scroll"><table id="sizeT"></table></div>
+    </div>
+  </div>
+  </div>
+</main>
+</div>
+
+<style>
+#dlg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px}
+#dlg[hidden]{display:none}
+#dlg .box{background:var(--bg);border-radius:14px;width:min(640px,100%);max-height:86vh;display:flex;flex-direction:column;overflow:hidden}
+#dlg .hd{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#dlg .hd h3{font-size:19px;flex:1 1 200px}
+#dlg .list{overflow:auto;padding:8px}
+#dlg .it{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:0;background:transparent;padding:6px 8px;border-radius:8px;min-height:44px}
+#dlg .it:hover{background:var(--panel)}
+#dlg .it i{width:30px;height:30px;border-radius:6px;flex:none;border:1px solid rgba(0,0,0,.18)}
+#dlg .it small{margin-left:auto;color:var(--mute)}
+</style>
+<div id="dlg" hidden><div class="box" role="dialog" aria-modal="true" aria-labelledby="dlgT">
+  <div class="hd"><h3 id="dlgT">Vyměnit barvu</h3><input id="dlgQ" type="text" placeholder="Hledat číslo nebo název" style="flex:1 1 180px"><button class="btn ghost" type="button" id="dlgX">Zavřít</button></div>
+  <div class="list" id="dlgL"></div>
+</div></div>
+<div id="toast" hidden></div>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=(x,d=1)=>Number(x).toLocaleString('cs-CZ',{maximumFractionDigits:d,minimumFractionDigits:d});
+const ni=x=>Math.round(x).toLocaleString('cs-CZ');
+const tick=()=>new Promise(r=>setTimeout(r,0));
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+
+/* ---------- Tabulka DMC přízí: číslo | název | RGB (hex) – přibližné hodnoty ---------- */
+const DMC_RAW=`B5200|Snow White|FFFFFF
+White|White|FCFBF8
+ECRU|Ecru|F0EADA
+3713|Salmon Very Light|FFE2E2
+761|Salmon Light|FFC9C9
+760|Salmon|F5ADAD
+3712|Salmon Medium|F18787
+3328|Salmon Dark|E36D6D
+347|Salmon Very Dark|BF2D2D
+353|Peach|FED7CC
+352|Coral Light|FD9C97
+351|Coral|E96A67
+350|Coral Medium|E04848
+349|Coral Dark|D21035
+817|Coral Red Very Dark|BB051F
+3708|Melon Light|FFCBD5
+3706|Melon Medium|FFADBC
+3705|Melon Dark|FF7992
+3801|Melon Very Dark|E74967
+666|Bright Red|E31D42
+321|Red|C72B3B
+304|Red Medium|B71F33
+498|Red Dark|A7132B
+816|Garnet|970B23
+815|Garnet Medium|87071F
+814|Garnet Dark|7B001B
+894|Carnation Very Light|FFB2BB
+893|Carnation Light|FC90A2
+892|Carnation Medium|FF798C
+891|Carnation Dark|FF5773
+818|Baby Pink|FFDFD9
+957|Geranium Pale|FDB5B5
+956|Geranium|FF9191
+309|Rose Dark|BA4A4A
+963|Dusty Rose Ultra Very Light|FFD7D7
+3716|Dusty Rose Medium Very Light|FFBDBD
+962|Dusty Rose Medium|E68A8A
+961|Dusty Rose Dark|CF7373
+3833|Raspberry Light|EA8699
+3832|Raspberry Medium|DB556E
+3831|Raspberry Dark|B32F48
+777|Raspberry Very Dark|913546
+819|Baby Pink Light|FFEEEB
+3326|Rose Light|FBADB4
+776|Pink Medium|FCB0B9
+899|Rose Medium|F27688
+335|Rose|EE546E
+326|Rose Very Dark|B33B4B
+151|Dusty Rose Very Light|F0CED4
+3354|Dusty Rose Light|E4A6AC
+3733|Dusty Rose|E8879B
+3731|Dusty Rose Very Dark|DA6783
+3350|Dusty Rose Ultra Dark|BC4365
+150|Dusty Rose Ultra Very Dark|AB0249
+3689|Mauve Light|FBBFC2
+3688|Mauve Medium|E7A9AC
+3687|Mauve|C96B70
+3803|Mauve Dark|AB3357
+3685|Mauve Very Dark|881531
+605|Cranberry Very Light|FFC0CD
+604|Cranberry Light|FFB0BE
+603|Cranberry|FFA4BE
+602|Cranberry Medium|E24874
+601|Cranberry Dark|D1286A
+600|Cranberry Very Dark|CD2F63
+3806|Cyclamen Pink Light|FF8CAE
+3805|Cyclamen Pink|F3478B
+3804|Cyclamen Pink Dark|E02876
+3609|Plum Ultra Light|F4AED5
+3608|Plum Very Light|EA9CC4
+3607|Plum Light|C54989
+718|Plum|9C2462
+917|Plum Medium|9B1359
+915|Plum Dark|820043
+225|Shell Pink Ultra Very Light|FFDFD5
+224|Shell Pink Very Light|EBB7AF
+152|Shell Pink Medium Light|E2A099
+223|Shell Pink Light|CC847C
+3722|Shell Pink Medium|BC6C64
+3721|Shell Pink Dark|A14B51
+221|Shell Pink Very Dark|883E43
+778|Antique Mauve Very Light|DFB3BB
+3727|Antique Mauve Light|DBA9B2
+316|Antique Mauve Medium|B7737F
+3726|Antique Mauve Dark|9B5B66
+315|Antique Mauve Medium Dark|814952
+3802|Antique Mauve Very Dark|714149
+902|Garnet Very Dark|822637
+3743|Antique Violet Very Light|D7CBD3
+3042|Antique Violet Light|B79DA7
+3041|Antique Violet Medium|956F7C
+3740|Antique Violet Dark|785762
+3836|Grape Light|BA91AA
+3835|Grape Medium|946083
+3834|Grape Dark|72375D
+154|Grape Very Dark|572433
+211|Lavender Light|E3CBE3
+210|Lavender Medium|C39FC3
+209|Lavender Dark|A37BA7
+208|Lavender Very Dark|835B8B
+3837|Lavender Ultra Dark|6C3A6E
+327|Violet Dark|633666
+153|Violet Very Light|E6CCD9
+554|Violet Light|DBB3CB
+553|Violet|A3638B
+552|Violet Medium|803A6B
+550|Violet Very Dark|5C184E
+3747|Blue Violet Very Light|D3D7ED
+341|Blue Violet Light|B7BFDD
+156|Blue Violet Medium Light|A3AED1
+340|Blue Violet Medium|ADA7C7
+155|Blue Violet Medium Dark|9891B6
+3746|Blue Violet Dark|776B98
+333|Blue Violet Very Dark|5C5478
+157|Cornflower Blue Very Light|BBC3D9
+794|Cornflower Blue Light|8F9CC1
+793|Cornflower Blue Medium|707DA2
+3807|Cornflower Blue|60678C
+792|Cornflower Blue Dark|555B7B
+158|Cornflower Blue Medium Very Dark|4C526E
+791|Cornflower Blue Very Dark|464563
+3840|Lavender Blue Light|B0C0DA
+3839|Lavender Blue Medium|7B8EAB
+3838|Lavender Blue Dark|5C7294
+800|Delft Blue Pale|C0CCDE
+809|Delft Blue|94A8C6
+799|Delft Blue Medium|748EB6
+798|Delft Blue Dark|466A8E
+797|Royal Blue|13477D
+796|Royal Blue Dark|11416D
+820|Royal Blue Very Dark|0E365C
+162|Blue Ultra Very Light|DBECF5
+827|Blue Very Light|BDDDED
+813|Blue Light|A1C2D7
+826|Blue Medium|6B9EBF
+825|Blue Dark|4781A5
+824|Blue Very Dark|396987
+996|Electric Blue Medium|30C2EC
+3843|Electric Blue|14AAD0
+995|Electric Blue Dark|2696B6
+3846|Turquoise Bright Light|06E3E6
+3845|Turquoise Bright Medium|04C4CA
+3844|Turquoise Bright Dark|12AEBA
+159|Gray Blue Light|C7CAD7
+160|Gray Blue Medium|999FB7
+161|Gray Blue|7880A4
+3756|Baby Blue Ultra Very Light|EEFCFC
+775|Baby Blue Very Light|D9EBF1
+3841|Baby Blue Pale|CDDFED
+3325|Baby Blue Light|B8D2E6
+3755|Baby Blue|93B4CE
+334|Baby Blue Medium|739FC1
+322|Baby Blue Dark|5A8FB8
+312|Baby Blue Very Dark|35668B
+803|Baby Blue Ultra Very Dark|2C597C
+336|Navy Blue|253B73
+823|Navy Blue Dark|213063
+939|Navy Blue Very Dark|1B2853
+3753|Antique Blue Ultra Very Light|DBE2E9
+3752|Antique Blue Very Light|C7D1DB
+932|Antique Blue Light|A2B5C6
+931|Antique Blue Medium|6A859E
+930|Antique Blue Dark|455C71
+3750|Antique Blue Very Dark|384C5E
+828|Sky Blue Very Light|C5E8ED
+3761|Sky Blue Light|ACD8E2
+519|Sky Blue|7EB1C8
+518|Wedgwood Light|4F93A7
+3760|Wedgwood Medium|3E85A2
+517|Wedgwood Dark|3B768F
+3842|Wedgwood Very Dark|32667C
+311|Wedgwood Ultra Very Dark|1C5066
+747|Peacock Blue Very Light|E5FCFD
+3766|Peacock Blue Light|99CFD9
+807|Peacock Blue|64ABBA
+806|Peacock Blue Dark|3D95A5
+3765|Peacock Blue Very Dark|347F8C
+3811|Turquoise Very Light|BCE3E6
+598|Turquoise Light|90C3CC
+597|Turquoise|5BA3B3
+3810|Turquoise Dark|488E9A
+3809|Turquoise Very Dark|3F7C85
+3808|Turquoise Ultra Very Dark|366970
+928|Gray Green Very Light|DDE3E3
+927|Gray Green Light|BDCBCB
+926|Gray Green Medium|98AEAE
+3768|Gray Green Dark|657F7F
+924|Gray Green Very Dark|566A6A
+3849|Teal Green Light|52B3A4
+3848|Teal Green Medium|559392
+3847|Teal Green Dark|347D75
+964|Sea Green Light|A9E2D8
+959|Sea Green Medium|59C7B4
+958|Sea Green Dark|3EB6A1
+3812|Sea Green Very Dark|2F8C84
+3851|Green Bright Light|49B3A1
+943|Green Bright Medium|3D9384
+3850|Green Bright Dark|378477
+993|Aquamarine Very Light|90C0B4
+992|Aquamarine Light|6FAE9F
+3814|Aquamarine|508B7D
+991|Aquamarine Dark|477B6E
+966|Jade Ultra Very Light|B9D7C0
+564|Jade Very Light|A7CDAF
+563|Jade Light|8FC098
+562|Jade Medium|53976A
+505|Jade Green|338362
+3817|Celadon Green Light|99C3AA
+3816|Celadon Green|65A57D
+163|Celadon Green Medium|4D8361
+3815|Celadon Green Dark|477759
+561|Celadon Green Very Dark|2C6A45
+504|Blue Green Very Light|C4DECC
+3813|Blue Green Light|B2D4BD
+503|Blue Green Medium|7BAC94
+502|Blue Green|5B9071
+501|Blue Green Dark|396F52
+500|Blue Green Very Dark|044D33
+955|Nile Green Light|A2D6AD
+954|Nile Green|88BA91
+913|Nile Green Medium|6DAB77
+912|Emerald Green Light|1B9D6B
+911|Emerald Green Medium|189065
+910|Emerald Green Dark|187E56
+909|Emerald Green Very Dark|156F49
+3818|Emerald Green Ultra Very Dark|115A3B
+369|Pistachio Green Very Light|D7EDCC
+368|Pistachio Green Light|A6C298
+320|Pistachio Green Medium|69885A
+367|Pistachio Green Dark|617A52
+319|Pistachio Green Very Dark|205F2E
+890|Pistachio Green Ultra Very Dark|174923
+164|Forest Green Light|C8D8B8
+989|Forest Green|8DA675
+988|Forest Green Medium|738B5B
+987|Forest Green Dark|587141
+986|Forest Green Very Dark|405230
+772|Yellow Green Very Light|E4ECD4
+3348|Yellow Green Light|CCD9B1
+3347|Yellow Green Medium|71935C
+3346|Hunter Green|406A3A
+3345|Hunter Green Dark|1B5915
+895|Hunter Green Very Dark|1B5300
+704|Chartreuse Bright|9ECF34
+703|Chartreuse|7BB547
+702|Kelly Green|47A72F
+701|Green Light|3F8F29
+700|Green Bright|07731B
+699|Green|056517
+907|Parrot Green Light|C7E666
+906|Parrot Green Medium|7FB335
+905|Parrot Green Dark|628A28
+904|Parrot Green Very Dark|557822
+472|Avocado Green Ultra Light|D8E498
+471|Avocado Green Very Light|AEBF79
+470|Avocado Green Light|94AB4F
+469|Avocado Green|72843C
+937|Avocado Green Medium|627133
+936|Avocado Green Very Dark|4C5826
+935|Avocado Green Dark|424D21
+934|Avocado Green Black|313919
+524|Fern Green Very Light|C4CDAC
+523|Fern Green Light|ABB197
+522|Fern Green|969E7E
+520|Fern Green Dark|666D4F
+3053|Green Gray|9CA482
+3052|Green Gray Medium|889268
+3051|Green Gray Dark|5F6648
+3364|Pine Green|83975F
+3363|Pine Green Medium|728256
+3362|Pine Green Dark|5E6B47
+165|Moss Green Very Light|EFF4A4
+3819|Moss Green Light|E0E868
+166|Moss Green Medium Light|C0C840
+581|Moss Green|A7AE38
+580|Moss Green Dark|888D33
+734|Olive Green Light|C7C077
+733|Olive Green Medium|BCB34C
+732|Olive Green|948C36
+731|Olive Green Dark|938B37
+730|Olive Green Very Dark|827B30
+3013|Khaki Green Light|B9B982
+3012|Khaki Green Medium|A6A75D
+3011|Khaki Green Dark|898A58
+372|Mustard Light|CCB784
+371|Mustard|BFA671
+370|Mustard Medium|B89D64
+834|Golden Olive Very Light|DBBE7F
+833|Golden Olive Light|C8AB6C
+832|Golden Olive|BD9B51
+831|Golden Olive Medium|AA8F56
+830|Golden Olive Dark|8D784B
+829|Golden Olive Very Dark|7E6B42
+613|Drab Brown Very Light|DCC4AA
+612|Drab Brown Light|BC9A78
+611|Drab Brown|967656
+610|Drab Brown Dark|796047
+3047|Yellow Beige Light|E7D6C1
+3046|Yellow Beige Medium|D8BC9A
+3045|Yellow Beige Dark|BC966A
+167|Yellow Beige Very Dark|A77C49
+746|Off White|FCFCEE
+677|Old Gold Very Light|F5ECCB
+422|Hazelnut Brown Light|C69F7B
+3828|Hazelnut Brown|B78B61
+420|Hazelnut Brown Dark|A07042
+869|Hazelnut Brown Very Dark|835E39
+728|Topaz|E4B468
+783|Topaz Medium|CE9124
+782|Topaz Dark|AE7720
+781|Topaz Very Dark|A26D20
+780|Topaz Ultra Very Dark|94631A
+676|Old Gold Light|E5CE97
+729|Old Gold Medium|D0A53E
+680|Old Gold Dark|BC8D0E
+3829|Old Gold Very Dark|A98204
+3822|Straw Light|F6DC98
+3821|Straw|F3CE75
+3820|Straw Dark|DFB65F
+3852|Straw Very Dark|CD9D37
+445|Lemon Light|FFFB8B
+307|Lemon|FDED54
+973|Canary Bright|FFE300
+444|Lemon Dark|FFD600
+3078|Golden Yellow Very Light|FDF9CD
+727|Topaz Very Light|FFF1AF
+726|Topaz Light|FDD755
+725|Topaz Medium Light|FFC840
+972|Canary Deep|FFB515
+745|Yellow Pale Light|FFE9AD
+744|Yellow Pale|FFE793
+743|Yellow Medium|FED376
+742|Tangerine Light|FFBF57
+741|Tangerine Medium|FFA32B
+740|Tangerine|FF8B00
+970|Pumpkin Light|F78B13
+971|Pumpkin|F67F00
+947|Burnt Orange|FF7B4D
+946|Burnt Orange Medium|EB6307
+900|Burnt Orange Dark|D15807
+967|Apricot Very Light|FFDED5
+3824|Apricot Light|FECDC2
+3341|Apricot|FCAB98
+3340|Apricot Medium|FF836F
+608|Burnt Orange Bright|FD5D35
+606|Orange-Red Bright|FA3203
+951|Tawny Light|FFE2CF
+3856|Mahogany Ultra Very Light|FFD3B5
+722|Orange Spice Light|F7976F
+721|Orange Spice Medium|F27842
+720|Orange Spice Dark|E55C1F
+3825|Pumpkin Pale|FDBD96
+922|Copper Light|E27323
+921|Copper|C66218
+920|Copper Medium|AC5414
+919|Red Copper|A64510
+918|Red Copper Dark|82340A
+3770|Tawny Very Light|FFEEE3
+945|Tawny|FBD5BB
+402|Mahogany Very Light|F7A777
+3776|Mahogany Light|CF7939
+301|Mahogany Medium|B35F2B
+400|Mahogany Dark|8F430F
+300|Mahogany Very Dark|6F2F00
+3823|Yellow Ultra Pale|FFFDE3
+3855|Autumn Gold Light|FAD396
+3854|Autumn Gold Medium|F2AF68
+3853|Autumn Gold Dark|F29746
+3827|Golden Brown Pale|F7BB77
+977|Golden Brown Light|DC9C56
+976|Golden Brown Medium|C28142
+3826|Golden Brown|AD7239
+975|Golden Brown Dark|914F12
+948|Peach Very Light|FEE7DA
+754|Peach Light|F7CBBF
+3771|Terra Cotta Ultra Very Light|F4BBA9
+758|Terra Cotta Very Light|EEAA9B
+3778|Terra Cotta Light|D98978
+356|Terra Cotta Medium|C56A5B
+3830|Terra Cotta|B95544
+355|Terra Cotta Dark|984436
+3777|Terra Cotta Very Dark|863022
+3779|Rosewood Ultra Very Light|F8CAC8
+3859|Rosewood Light|BA8B7C
+3858|Rosewood Medium|964A3F
+3857|Rosewood Dark|68251A
+3774|Desert Sand Very Light|F3E1D7
+950|Desert Sand Light|EED3C4
+3064|Desert Sand|C48E70
+407|Desert Sand Medium|BB8161
+3773|Desert Sand Dark|B67552
+3772|Desert Sand Very Dark|A06C50
+632|Desert Sand Ultra Very Dark|875539
+453|Shell Gray Light|D7CECB
+452|Shell Gray Medium|C0B3AE
+451|Shell Gray Dark|917B73
+3861|Cocoa Light|A68881
+3860|Cocoa|7D5D57
+779|Cocoa Dark|624B45
+712|Cream|FFFBEF
+739|Tan Ultra Very Light|F8E4C8
+738|Tan Very Light|ECCC9E
+437|Tan Light|E4BB8E
+436|Tan|CB9051
+435|Brown Very Light|B87748
+434|Brown Light|985E33
+433|Brown Medium|7A451F
+801|Coffee Brown Dark|653919
+898|Coffee Brown Very Dark|492A13
+938|Coffee Brown Ultra Dark|361F0E
+3371|Black Brown|1E1108
+543|Beige Brown Ultra Very Light|F2E3CE
+3864|Mocha Beige Light|CBB69C
+3863|Mocha Beige Medium|A4835C
+3862|Mocha Beige Dark|8A6E4E
+3031|Mocha Brown Very Dark|4B3C2A
+842|Beige Brown Very Light|D1BAA1
+841|Beige Brown Light|B69B7E
+840|Beige Brown Medium|9A7C5C
+839|Beige Brown Dark|675541
+838|Beige Brown Very Dark|594937
+3866|Mocha Brown Ultra Very Light|FAF6F0
+3033|Mocha Brown Very Light|E3D8CC
+3782|Mocha Brown Light|D2BCA6
+3032|Mocha Brown Medium|B39F8B
+3790|Beige Gray Ultra Dark|7F6A55
+3781|Mocha Brown Dark|6B5743
+3865|Winter White|F9F7F1
+822|Beige Gray Light|E7E2D3
+644|Beige Gray Medium|DDD8CB
+642|Beige Gray Dark|A49878
+640|Beige Gray Very Dark|857B61
+3787|Brown Gray Dark|625D50
+3021|Brown Gray Very Dark|4F4B41
+3024|Brown Gray Very Light|EBEAE7
+3023|Brown Gray Light|B1AA97
+3022|Brown Gray Medium|8E9078
+535|Ash Gray Very Light|636458
+3072|Beaver Gray Very Light|E6E8E8
+648|Beaver Gray Light|BCB4AC
+647|Beaver Gray Medium|B0A69C
+646|Beaver Gray Dark|877D73
+645|Beaver Gray Very Dark|6E655C
+844|Beaver Gray Ultra Dark|484848
+762|Pearl Gray Very Light|ECECEC
+415|Pearl Gray|D3D3D6
+318|Steel Gray Light|ABABAB
+414|Steel Gray Dark|8C8C8C
+168|Pewter Very Light|D1D1D1
+169|Pewter Light|848484
+317|Pewter Gray|6C6C6C
+413|Pewter Gray Dark|565656
+3799|Pewter Gray Very Dark|424242
+310|Black|000000`;
+
+/* ---------- Barevné prostory ---------- */
+const LIN=new Float32Array(256);
+for(let i=0;i<256;i++){const c=i/255;LIN[i]=c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4}
+const fLab=t=>t>0.008856?Math.cbrt(t):7.787*t+16/116;
+function rgb2lab(r,g,b){
+  r=LIN[clamp(Math.round(r),0,255)];g=LIN[clamp(Math.round(g),0,255)];b=LIN[clamp(Math.round(b),0,255)];
+  const x=fLab((r*0.4124564+g*0.3575761+b*0.1804375)/0.95047),y=fLab(r*0.2126729+g*0.7151522+b*0.072175),z=fLab((r*0.0193339+g*0.119192+b*0.9503041)/1.08883);
+  return [116*y-16,500*(x-y),200*(y-z)];
+}
+function lab2rgb(L,a,b){
+  const fy=(L+16)/116,fx=a/500+fy,fz=fy-b/200;
+  const fi=t=>{const t3=t*t*t;return t3>0.008856?t3:(t-16/116)/7.787};
+  const x=fi(fx)*0.95047,y=fi(fy),z=fi(fz)*1.08883;
+  const g=c=>{c=c<=0.0031308?12.92*c:1.055*c**(1/2.4)-0.055;return clamp(Math.round(c*255),0,255)};
+  return [g(x*3.2404542-y*1.5371385-z*0.4985314),g(-x*0.969266+y*1.8760108+z*0.041556),g(x*0.0556434-y*0.2040259+z*1.0572252)];
+}
+function de2000(p,q){
+  const [L1,a1,b1]=p,[L2,a2,b2]=q,rad=Math.PI/180;
+  const Cb=(Math.hypot(a1,b1)+Math.hypot(a2,b2))/2,G=0.5*(1-Math.sqrt(Cb**7/(Cb**7+25**7)));
+  const a1p=a1*(1+G),a2p=a2*(1+G),C1=Math.hypot(a1p,b1),C2=Math.hypot(a2p,b2);
+  const hh=(b,a)=>{if(!b&&!a)return 0;const t=Math.atan2(b,a)/rad;return t<0?t+360:t};
+  const h1=hh(b1,a1p),h2=hh(b2,a2p);
+  let dh=0;if(C1*C2){dh=h2-h1;if(dh>180)dh-=360;else if(dh<-180)dh+=360}
+  const dL=L2-L1,dC=C2-C1,dH=2*Math.sqrt(C1*C2)*Math.sin(dh*rad/2);
+  const Lb=(L1+L2)/2,Cp=(C1+C2)/2;
+  let hb=h1+h2;if(C1*C2){hb=Math.abs(h1-h2)>180?(h1+h2<360?(h1+h2+360)/2:(h1+h2-360)/2):(h1+h2)/2}
+  const T=1-0.17*Math.cos((hb-30)*rad)+0.24*Math.cos(2*hb*rad)+0.32*Math.cos((3*hb+6)*rad)-0.2*Math.cos((4*hb-63)*rad);
+  const dT=30*Math.exp(-(((hb-275)/25)**2)),Rc=2*Math.sqrt(Cp**7/(Cp**7+25**7));
+  const Sl=1+0.015*(Lb-50)**2/Math.sqrt(20+(Lb-50)**2),Sc=1+0.045*Cp,Sh=1+0.015*Cp*T,Rt=-Math.sin(2*dT*rad)*Rc;
+  return Math.sqrt((dL/Sl)**2+(dC/Sc)**2+(dH/Sh)**2+Rt*(dC/Sc)*(dH/Sh));
+}
+const hex2rgb=h=>[parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)];
+const rgbHex=c=>'#'+c.map(v=>v.toString(16).padStart(2,'0')).join('');
+const DMC=DMC_RAW.trim().split('\n').map(l=>{const [code,name,h]=l.split('|');const rgb=hex2rgb(h);return {code,name,hex:'#'+h,rgb,lab:rgb2lab(...rgb)}});
+const DMC_BY=Object.fromEntries(DMC.map(d=>[d.code,d]));
+function nearestDmc(lab){let best=DMC[0],bd=Infinity;for(const d of DMC){const e=de2000(lab,d.lab);if(e<bd){bd=e;best=d}}return best}
+function entryFromDmc(d){return {id:'D:'+d.code,rgb:d.rgb,lab:d.lab,hex:d.hex,dmc:d.code,name:d.name,near:d}}
+
+/* Symboly – od nejčastější barvy */
+const SYMS=[...['●▲■✕♦★○△□☆♥♠♣+#@%&=?!/\\<>^~$÷±◐◑▼▽▶◀♪⊕⊗Ø∞§¤Ж','ABCDEFGHJKLMNPQRSTUVWXYZ','23456789','abdefghkmnpqrstuwyz','αβδλπΣΩΦΨµ','ΓΔΘΛΞΠγεζηθκνξρσφχψω','БГДЗИЛПФЦЧШЩЭЮЯбвгдилпфцчшюя','¶©®¢£¥€¿¡«»‡†•◇▷◁⬡⬢✦✧✱✲✳✿❀❖✣✤','ÀÄÅÆÇÉÑÖØÜßàäåæçéñöü'].join('')];
+for(const a of 'ABCDEFGHJKLMNPRSTUVWXYZ')for(const b of '123456789'){if(SYMS.length>=520)break;SYMS.push(a+b)}
+const SYMFONT='system-ui,"Segoe UI Symbol","Apple Symbols","Noto Sans Symbols 2","DejaVu Sans",sans-serif';
+
+/* ---------- Stav ---------- */
+const S={bgTol:18,bgBrush:24,cmode:'crop',tool:'wandRm',name:'Můj vzor',width:100,aida:14,colors:20,pal:'dmc',dither:false,clean:true,view:'both',center:true,adj:{b:0,c:0,s:0},crop:null,aspect:'free',ratio:0,ops:[],speed:120,pdfStyle:'bw',pdfCell:3,pdfOv:2};
+const WIDTHS=[40,60,80,100,150,200,250],CTS=[11,14,16,18],KS=[10,20,50,100,500];
+const EMPTY=65535;let mask=null,mw=0,mh=0,maskVer=0,undo=[],labM=null,labMVer=-1,ovC=null;
+let src=null,srcVer=0,R=null,job=0,timer=0,gcache={key:''},kcache={key:''},sel=new Set();
+const V={z:8,ox:0,oy:0,hl:-1,fit:true,bmp:null,fade:null};
+
+/* ---------- Pomocníci UI ---------- */
+let toastT=0;
+function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3500)}
+function progress(p,txt){const g=$('#prog');g.hidden=false;$('#progI').style.width=Math.round(p*100)+'%';if(txt)$('#progT').textContent=txt}
+function progressDone(){$('#prog').hidden=true}
+const ratioHW=()=>{if(!src)return 0.75;const c=cropPx();return c.h/c.w};
+const heightFor=w=>Math.max(1,Math.round(w*ratioHW()));
+const cm=(n,ct)=>n/ct*2.54;
+function plural(n,a,b,c){n=Math.abs(n);return n===1?a:(n>=2&&n<=4?b:c)}
+const skeins=n=>n/(1600*S.aida/14);
+
+/* ---------- Načtení obrázku ---------- */
+function setSource(img,name,keep){
+  const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,k=Math.min(1,2000/Math.max(w,h));
+  src=document.createElement('canvas');src.width=Math.max(1,Math.round(w*k));src.height=Math.max(1,Math.round(h*k));
+  const c=src.getContext('2d',{willReadFrequently:true});c.fillStyle='#fff';c.fillRect(0,0,src.width,src.height);c.drawImage(img,0,0,src.width,src.height);
+  srcVer++;V.fit=true;mask=null;undo=[];maskVer++;ovC=null;
+  if(!keep){S.crop=null;S.ops=[];sel.clear();alphaMask(img)}
+  $('#fname').textContent=name+' · '+w+' × '+h+' px';
+}
+function loadFile(f){
+  if(!f)return;
+  if(!/^image\/(jpeg|png|webp)$/.test(f.type)){toast('Podporované formáty jsou JPG, PNG a WEBP.');return}
+  const url=URL.createObjectURL(f),img=new Image();
+  img.onload=()=>{setSource(img,f.name);$('#thumb').src=url;const base=f.name.replace(/\.[^.]+$/,'');S.name=base;$('#pName').value=base;drawCrop();schedule()};
+  img.onerror=()=>toast('Obrázek se nepodařilo načíst.');
+  img.src=url;
+}
+function sampleImage(){
+  const c=document.createElement('canvas');c.width=640;c.height=480;const x=c.getContext('2d');
+  let g=x.createLinearGradient(0,0,0,300);g.addColorStop(0,'#5fa8d8');g.addColorStop(1,'#fcd7a8');x.fillStyle=g;x.fillRect(0,0,640,480);
+  x.fillStyle='#ffb43a';x.beginPath();x.arc(470,140,55,0,7);x.fill();
+  x.fillStyle='#8aa6c4';x.beginPath();x.moveTo(0,300);x.quadraticCurveTo(160,170,330,290);x.quadraticCurveTo(470,200,640,280);x.lineTo(640,480);x.lineTo(0,480);x.fill();
+  x.fillStyle='#6f9a3c';x.beginPath();x.moveTo(0,330);x.quadraticCurveTo(250,250,640,340);x.lineTo(640,480);x.lineTo(0,480);x.fill();
+  x.fillStyle='#4a7a2b';x.beginPath();x.moveTo(0,400);x.quadraticCurveTo(320,330,640,410);x.lineTo(640,480);x.lineTo(0,480);x.fill();
+  x.fillStyle='#f2e6d0';x.fillRect(250,250,120,90);x.fillStyle='#b8322f';x.beginPath();x.moveTo(236,256);x.lineTo(310,196);x.lineTo(384,256);x.fill();
+  x.fillStyle='#6b3d1f';x.fillRect(296,290,26,50);x.fillStyle='#7cc0e8';x.fillRect(264,272,24,22);x.fillRect(336,272,24,22);
+  x.fillStyle='#6b4a2b';x.fillRect(118,250,16,90);x.fillStyle='#2f6b2a';x.beginPath();x.arc(126,232,48,0,7);x.fill();x.fillStyle='#3e8a35';x.beginPath();x.arc(108,218,28,0,7);x.fill();
+  const fl=[[60,430,'#e94b6a'],[160,445,'#ffd23f'],[420,440,'#e94b6a'],[520,425,'#ffffff'],[580,450,'#ffd23f'],[230,455,'#ffffff']];
+  for(const [a,b,col] of fl){x.fillStyle=col;for(let i=0;i<5;i++){x.beginPath();x.arc(a+Math.cos(i*1.257)*9,b+Math.sin(i*1.257)*9,7,0,7);x.fill()}x.fillStyle='#f39c12';x.beginPath();x.arc(a,b,5,0,7);x.fill()}
+  return c;
+}
+
+/* ---------- Ořez ---------- */
+function cropPx(){
+  const c=S.crop||{x:0,y:0,w:1,h:1};
+  const x=clamp(Math.round(c.x*src.width),0,src.width-1),y=clamp(Math.round(c.y*src.height),0,src.height-1);
+  return {x,y,w:clamp(Math.round(c.w*src.width),1,src.width-x),h:clamp(Math.round(c.h*src.height),1,src.height-y)};
+}
+
+/* ---------- Výpočet ---------- */
+/* ---------- Maska pozadí (255 = objekt, 0 = pozadí) ---------- */
+function maskDims(){const k=Math.min(1,1000/Math.max(src.width,src.height));mw=Math.max(1,Math.round(src.width*k));mh=Math.max(1,Math.round(src.height*k))}
+function maskPrep(){
+  if(labM&&labMVer===srcVer)return;
+  maskDims();
+  const c=document.createElement('canvas');c.width=mw;c.height=mh;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(src,0,0,mw,mh);
+  const d=x.getImageData(0,0,mw,mh).data;labM=new Float32Array(mw*mh*3);
+  for(let i=0;i<mw*mh;i++){const l=rgb2lab(d[i*4],d[i*4+1],d[i*4+2]);labM[i*3]=l[0];labM[i*3+1]=l[1];labM[i*3+2]=l[2]}
+  labMVer=srcVer;
+}
+function alphaMask(img){
+  maskDims();const c=document.createElement('canvas');c.width=mw;c.height=mh;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,mw,mh);
+  const d=x.getImageData(0,0,mw,mh).data,m=new Uint8Array(mw*mh);let bg=0;
+  for(let i=0;i<mw*mh;i++){m[i]=d[i*4+3]>=128?255:0;if(!m[i])bg++}
+  if(bg>mw*mh*0.01&&bg<mw*mh*0.99){mask=m;maskChanged(true);toast('Průhledné pozadí obrázku bude ve vzoru nevyšité.')}
+}
+function maskChanged(quiet){maskVer++;buildOverlay();drawCrop();if(!quiet){V.fit=true}schedule();updBgInfo()}
+function pushUndo(){undo.push(mask?mask.slice():null);if(undo.length>25)undo.shift()}
+function buildOverlay(){
+  if(!mask){ovC=null;return}
+  ovC=document.createElement('canvas');ovC.width=mw;ovC.height=mh;const x=ovC.getContext('2d'),im=x.createImageData(mw,mh),d=im.data;
+  for(let y=0;y<mh;y++)for(let X=0;X<mw;X++){const i=y*mw+X;if(mask[i]<128){const v=((X>>3)+(y>>3))&1?200:238;d[i*4]=v;d[i*4+1]=v;d[i*4+2]=v;d[i*4+3]=245}}
+  x.putImageData(im,0,0);
+}
+const chk=(x,y)=>((x>>3)+(y>>3))&1?200:238;
+function maskVal(sx,sy){return mask[Math.min(mh-1,(sy*mh/src.height)|0)*mw+Math.min(mw-1,(sx*mw/src.width)|0)]}
+function updBgInfo(){
+  if(!mask){$('#prevInfo')&&drawThumb();return}
+  let bg=0;for(let i=0;i<mask.length;i++)if(mask[i]<128)bg++;
+  $('#bgInfo').textContent=`Odstraněno ${Math.round(bg/mask.length*100)} % obrázku. Zbytky odstraňte hůlkou (klik do plochy) nebo štětcem, „Oříznout na objekt“ zmenší vzor na objekt. Šachovnice = nevyšívá se.`;
+}
+function smallKmeans(P,M,k){
+  const C=new Float32Array(k*3);for(let c=0;c<k;c++){const j=Math.floor((c+.5)*M/k);C.set(P.subarray(j*3,j*3+3),c*3)}
+  const s=new Float64Array(k*4);
+  for(let it=0;it<10;it++){s.fill(0);for(let i=0;i<M;i++){let b=0,bd=Infinity;for(let c=0;c<k;c++){const d=(P[i*3]-C[c*3])**2+(P[i*3+1]-C[c*3+1])**2+(P[i*3+2]-C[c*3+2])**2;if(d<bd){bd=d;b=c}}
+    s[b*4]+=P[i*3];s[b*4+1]+=P[i*3+1];s[b*4+2]+=P[i*3+2];s[b*4+3]++}
+    for(let c=0;c<k;c++)if(s[c*4+3]){C[c*3]=s[c*4]/s[c*4+3];C[c*3+1]=s[c*4+1]/s[c*4+3];C[c*3+2]=s[c*4+2]/s[c*4+3]}}
+  return C;
+}
+function components(m,val,N){ // velikosti souvislých oblastí s hodnotou val
+  const lab=new Int32Array(N).fill(-1),sizes=[],q=new Int32Array(N);
+  for(let s0=0;s0<N;s0++){if(m[s0]!==val||lab[s0]>=0)continue;const id=sizes.length;let h=0,t=0;q[t++]=s0;lab[s0]=id;
+    while(h<t){const p=q[h++],x=p%mw,y=(p/mw)|0;
+      if(x>0){const n=p-1;if(m[n]===val&&lab[n]<0){lab[n]=id;q[t++]=n}}if(x<mw-1){const n=p+1;if(m[n]===val&&lab[n]<0){lab[n]=id;q[t++]=n}}
+      if(y>0){const n=p-mw;if(m[n]===val&&lab[n]<0){lab[n]=id;q[t++]=n}}if(y<mh-1){const n=p+mw;if(m[n]===val&&lab[n]<0){lab[n]=id;q[t++]=n}}}
+    sizes.push(t)}
+  return {lab,sizes};
+}
+async function autoBg(){
+  if(!src)return;progress(0.15,'Hledám pozadí…');await tick();
+  try{
+    maskPrep();pushUndo();const N=mw*mh,tol=S.bgTol,bw=Math.max(2,Math.round(Math.min(mw,mh)*0.025));
+    const idxs=[];for(let y=0;y<mh;y++)for(let x=0;x<mw;x++)if(x<bw||y<bw||x>=mw-bw||y>=mh-bw)idxs.push(y*mw+x);
+    const step=Math.max(1,Math.ceil(idxs.length/6000)),M=Math.ceil(idxs.length/step),P=new Float32Array(M*3);
+    for(let i=0,j=0;i<idxs.length;i+=step,j++)P.set(labM.subarray(idxs[i]*3,idxs[i]*3+3),j*3);
+    const K=6,C=smallKmeans(P,M,K);progress(0.4,'Hledám pozadí…');await tick();
+    const dist=new Float32Array(N);
+    for(let i=0;i<N;i++){let bd=Infinity;for(let c=0;c<K;c++){const d=(labM[i*3]-C[c*3])**2+(labM[i*3+1]-C[c*3+1])**2+(labM[i*3+2]-C[c*3+2])**2;if(d<bd)bd=d}dist[i]=Math.sqrt(bd)}
+    let m=new Uint8Array(N).fill(255);const q=new Int32Array(N);let h=0,t=0;
+    const seed=p=>{if(m[p]===255&&dist[p]<tol){m[p]=0;q[t++]=p}};
+    for(let x=0;x<mw;x++){seed(x);seed((mh-1)*mw+x)}for(let y=0;y<mh;y++){seed(y*mw);seed(y*mw+mw-1)}
+    while(h<t){const p=q[h++],x=p%mw,y=(p/mw)|0;if(x>0)seed(p-1);if(x<mw-1)seed(p+1);if(y>0)seed(p-mw);if(y<mh-1)seed(p+mw)}
+    progress(0.7,'Čistím okraje…');await tick();
+    // vyhlazení okraje (většinový filtr 3×3)
+    const m2=m.slice();for(let y=1;y<mh-1;y++)for(let x=1;x<mw-1;x++){let n=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(m[(y+dy)*mw+x+dx])n++;m2[y*mw+x]=n>=5?255:0}m=m2;
+    // odstranit drobné ostrůvky objektu
+    const {lab,sizes}=components(m,255,N);const big=Math.max(0,...sizes);
+    if(!big){mask=undo.pop();toast('Celý obrázek vypadá jako pozadí – snižte toleranci.');return}
+    for(let i=0;i<N;i++)if(m[i]&&sizes[lab[i]]<Math.max(30,big*0.02))m[i]=0;
+    const removed=m.reduce((a,v)=>a+(v?0:1),0);
+    if(removed<N*0.01){mask=undo.pop();toast('Pozadí se nepodařilo najít. Zvyšte toleranci nebo použijte hůlku.');return}
+    mask=m;maskChanged();toast('Pozadí odstraněno. Zbytky dočistěte hůlkou nebo štětcem.');
+  }finally{progressDone()}
+}
+function wand(u,v,keep){
+  maskPrep();const x0=clamp(Math.floor(u*mw),0,mw-1),y0=clamp(Math.floor(v*mh),0,mh-1),p0=y0*mw+x0;
+  if(!mask)mask=new Uint8Array(mw*mh).fill(255);
+  const from=keep?0:255,to=keep?255:0;if(mask[p0]!==from)return false;
+  pushUndo();const L=labM[p0*3],A=labM[p0*3+1],B=labM[p0*3+2],t2=S.bgTol*S.bgTol,q=new Int32Array(mw*mh);let h=0,t=0;
+  const ok=p=>mask[p]===from&&(labM[p*3]-L)**2+(labM[p*3+1]-A)**2+(labM[p*3+2]-B)**2<t2;
+  mask[p0]=to;q[t++]=p0;
+  while(h<t){const p=q[h++],x=p%mw,y=(p/mw)|0;
+    for(const n of [x>0?p-1:-1,x<mw-1?p+1:-1,y>0?p-mw:-1,y<mh-1?p+mw:-1])if(n>=0&&ok(n)){mask[n]=to;q[t++]=n}}
+  return true;
+}
+function brush(u0,v0,u1,v1,keep){
+  if(!mask)mask=new Uint8Array(mw*mh).fill(255);
+  const r=Math.max(1,S.bgBrush/(CRV.iw/mw)),val=keep?255:0,x0=u0*mw,y0=v0*mh,x1=u1*mw,y1=v1*mh,steps=Math.max(1,Math.ceil(Math.hypot(x1-x0,y1-y0)/(r/2)));
+  for(let s=0;s<=steps;s++){const cx=x0+(x1-x0)*s/steps,cy=y0+(y1-y0)*s/steps;
+    for(let y=Math.max(0,Math.floor(cy-r));y<=Math.min(mh-1,Math.ceil(cy+r));y++)for(let x=Math.max(0,Math.floor(cx-r));x<=Math.min(mw-1,Math.ceil(cx+r));x++)
+      if((x-cx)**2+(y-cy)**2<=r*r)mask[y*mw+x]=val}
+}
+function fitToObject(){
+  if(!mask)return;let a=mw,b=mh,c=-1,d=-1;
+  for(let y=0;y<mh;y++)for(let x=0;x<mw;x++)if(mask[y*mw+x]>=128){if(x<a)a=x;if(x>c)c=x;if(y<b)b=y;if(y>d)d=y}
+  if(c<0){toast('Žádný objekt nezbyl.');return}
+  const mx=(c-a+1)*0.03,my=(d-b+1)*0.03,x0=Math.max(0,a-mx)/mw,y0=Math.max(0,b-my)/mh,x1=Math.min(mw,c+1+mx)/mw,y1=Math.min(mh,d+1+my)/mh;
+  S.crop={x:x0,y:y0,w:x1-x0,h:y1-y0};S.aspect='free';S.ratio=0;$('#aspect').value='free';drawCrop();V.fit=true;schedule();
+}
+
+function downsample(cr,W,H){
+  const d=src.getContext('2d',{willReadFrequently:true}).getImageData(cr.x,cr.y,cr.w,cr.h).data;
+  const acc=new Float64Array(W*H*4),M=mask,bgc=M?new Float64Array(W*H):null;
+  const mxs=M?Int32Array.from({length:cr.w},(_,x)=>Math.min(mw-1,((cr.x+x)*mw/src.width)|0)):null;
+  for(let y=0;y<cr.h;y++){const gy=Math.min(H-1,Math.floor(y*H/cr.h)),my=M?Math.min(mh-1,((cr.y+y)*mh/src.height)|0)*mw:0;for(let x=0;x<cr.w;x++){
+    const gx=Math.min(W-1,Math.floor(x*W/cr.w)),i=(y*cr.w+x)*4,g=gy*W+gx,o=g*4;
+    if(M&&M[my+mxs[x]]<128){bgc[g]++;continue}
+    acc[o]+=d[i];acc[o+1]+=d[i+1];acc[o+2]+=d[i+2];acc[o+3]++;}}
+  const out=new Uint8ClampedArray(W*H*3),empty=M?new Uint8Array(W*H):null;
+  for(let i=0;i<W*H;i++){const n=acc[i*4+3];
+    if(M&&bgc[i]>0&&bgc[i]>=n){empty[i]=1;continue}
+    if(n){out[i*3]=acc[i*4]/n;out[i*3+1]=acc[i*4+1]/n;out[i*3+2]=acc[i*4+2]/n}
+    else{const gx=i%W,gy=(i/W)|0,sx=Math.min(cr.w-1,Math.floor((gx+.5)*cr.w/W)),sy=Math.min(cr.h-1,Math.floor((gy+.5)*cr.h/H)),j=(sy*cr.w+sx)*4;
+      if(M&&maskVal(cr.x+sx,cr.y+sy)<128){empty[i]=1;continue}
+      out[i*3]=d[j];out[i*3+1]=d[j+1];out[i*3+2]=d[j+2]}}
+  return {rgb:out,empty};
+}
+function adjust(rgb,a){
+  if(!a.b&&!a.c&&!a.s)return rgb;
+  const out=new Uint8ClampedArray(rgb.length),C=a.c*1.8,cf=(259*(C+255))/(255*(259-C)),br=a.b*1.4,sf=1+a.s/100;
+  for(let i=0;i<rgb.length;i+=3){
+    let r=(rgb[i]-128)*cf+128+br,g=(rgb[i+1]-128)*cf+128+br,b=(rgb[i+2]-128)*cf+128+br;
+    const l=0.299*r+0.587*g+0.114*b;out[i]=l+(r-l)*sf;out[i+1]=l+(g-l)*sf;out[i+2]=l+(b-l)*sf;
+  }
+  return out;
+}
+function rng32(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+async function kmeans(lab,N,k,my,empty){
+  const valid=[];for(let i=0;i<N;i++)if(!empty||!empty[i])valid.push(i);const NV=valid.length;
+  if(!NV)throw new Error('po odstranění pozadí nezbyl žádný objekt');
+  const rnd=rng32(20241214),maxS=24000,M=Math.min(NV,maxS),P=new Float32Array(M*3);
+  for(let i=0;i<M;i++){const j=valid[NV<=maxS?i:Math.floor(rnd()*NV)]*3;P[i*3]=lab[j];P[i*3+1]=lab[j+1];P[i*3+2]=lab[j+2]}
+  k=Math.min(k,M);
+  const C=new Float32Array(k*3),D=new Float32Array(M).fill(Infinity);
+  const f=Math.floor(rnd()*M);C[0]=P[f*3];C[1]=P[f*3+1];C[2]=P[f*3+2];let kk=1;
+  for(let c=1;c<k;c++){
+    const cx=C[(c-1)*3],cy=C[(c-1)*3+1],cz=C[(c-1)*3+2];let sum=0;
+    for(let i=0;i<M;i++){const dx=P[i*3]-cx,dy=P[i*3+1]-cy,dz=P[i*3+2]-cz,d=dx*dx+dy*dy+dz*dz;if(d<D[i])D[i]=d;sum+=D[i]}
+    if(sum<1e-6)break;
+    let r=rnd()*sum,pick=M-1;for(let i=0;i<M;i++){r-=D[i];if(r<=0){pick=i;break}}
+    C[c*3]=P[pick*3];C[c*3+1]=P[pick*3+1];C[c*3+2]=P[pick*3+2];kk=c+1;
+    if(c%8===0){progress(0.08+0.25*c/k,'Hledám barvy…');await tick();if(my!==job)return null}
+  }
+  k=kk;
+  const A=new Int32Array(M).fill(-1),sums=new Float64Array(k*4),IT=16;
+  for(let it=0;it<IT;it++){
+    sums.fill(0);let moved=0;
+    for(let i=0;i<M;i++){
+      const x=P[i*3],y=P[i*3+1],z=P[i*3+2];let best=0,bd=Infinity;
+      for(let c=0;c<k;c++){const dx=x-C[c*3],dy=y-C[c*3+1],dz=z-C[c*3+2],d=dx*dx+dy*dy+dz*dz;if(d<bd){bd=d;best=c}}
+      if(A[i]!==best){moved++;A[i]=best}const o=best*4;sums[o]+=x;sums[o+1]+=y;sums[o+2]+=z;sums[o+3]++;
+    }
+    for(let c=0;c<k;c++){const o=c*4;if(sums[o+3]){C[c*3]=sums[o]/sums[o+3];C[c*3+1]=sums[o+1]/sums[o+3];C[c*3+2]=sums[o+2]/sums[o+3]}
+      else{const p=Math.floor(rnd()*M);C[c*3]=P[p*3];C[c*3+1]=P[p*3+1];C[c*3+2]=P[p*3+2]}}
+    progress(0.33+0.37*(it+1)/IT,'Hledám barvy (k-means v CIELAB)…');await tick();if(my!==job)return null;
+    if(moved<M*0.002)break;
+  }
+  return {C:C.slice(0,k*3),k};
+}
+function buildPalette(cen){
+  const out=[],seen=new Set();
+  for(let c=0;c<cen.k;c++){
+    const lab=[cen.C[c*3],cen.C[c*3+1],cen.C[c*3+2]];
+    if(S.pal==='dmc'){const d=nearestDmc(lab);if(seen.has(d.code))continue;seen.add(d.code);out.push(entryFromDmc(d))}
+    else{const rgb=lab2rgb(...lab),hex=rgbHex(rgb);if(seen.has(hex))continue;seen.add(hex);const l=rgb2lab(...rgb);out.push({id:'H:'+hex,rgb,lab:l,hex,dmc:null,name:'Vlastní barva',near:nearestDmc(l)})}
+  }
+  return out;
+}
+async function mapPixels(lab,W,H,pal,my,empty){
+  const n=pal.length,PL=new Float32Array(n*3);pal.forEach((p,i)=>PL.set(p.lab,i*3));
+  const near=(L,a,b)=>{let best=0,bd=Infinity;for(let c=0;c<n;c++){const dl=L-PL[c*3],da=a-PL[c*3+1],db=b-PL[c*3+2],d=dl*dl+da*da+db*db;if(d<bd){bd=d;best=c}}return best};
+  const idx=new Uint16Array(W*H);
+  if(!S.dither){
+    for(let y=0;y<H;y++){for(let x=0;x<W;x++){const i=y*W+x;idx[i]=empty&&empty[i]?EMPTY:near(lab[i*3],lab[i*3+1],lab[i*3+2])}
+      if(y%40===0){progress(0.72+0.2*y/H,'Přiřazuji barvy…');await tick();if(my!==job)return null}}
+    return idx;
+  }
+  const E=new Float32Array(lab),lim=(v,m)=>v>m?m:v<-m?-m:v;
+  const add=(x,y,f,eL,ea,eb)=>{if(x<0||x>=W||y>=H||(empty&&empty[y*W+x]))return;const o=(y*W+x)*3;E[o]+=eL*f;E[o+1]+=ea*f;E[o+2]+=eb*f};
+  for(let y=0;y<H;y++){
+    for(let x=0;x<W;x++){
+      const i=y*W+x,o=i*3;if(empty&&empty[i]){idx[i]=EMPTY;continue}const c=near(E[o],E[o+1],E[o+2]);idx[i]=c;
+      const eL=lim(E[o]-PL[c*3],28),ea=lim(E[o+1]-PL[c*3+1],40),eb=lim(E[o+2]-PL[c*3+2],40);
+      add(x+1,y,7/16,eL,ea,eb);add(x-1,y+1,3/16,eL,ea,eb);add(x,y+1,5/16,eL,ea,eb);add(x+1,y+1,1/16,eL,ea,eb);
+    }
+    if(y%30===0){progress(0.72+0.2*y/H,'Ditheruji…');await tick();if(my!==job)return null}
+  }
+  return idx;
+}
+function cleanIsolated(idx,W,H){
+  const s=idx.slice(),tally=new Map();
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const c=s[y*W+x];let same=false;tally.clear();
+    for(let dy=-1;dy<=1&&!same;dy++)for(let dx=-1;dx<=1;dx++){
+      if(!dx&&!dy)continue;const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=W||ny>=H)continue;
+      const v=s[ny*W+nx];if(v===c){same=true;break}tally.set(v,(tally.get(v)||0)+(dx&&dy?1:2));
+    }
+    if(!same&&tally.size){let bv=c,bn=-1;for(const [v,n] of tally)if(n>bn){bn=n;bv=v}idx[y*W+x]=bv}
+  }
+}
+function decorate(p,i){p.sym=SYMS[i%SYMS.length];p.ink=p.lab[0]>60?'#111111':'#ffffff';return p}
+function finalize(idx,W,H,palIn){
+  const pal=palIn.map(p=>({...p})),N=W*H;
+  const remap=(f,t)=>{for(let i=0;i<N;i++)if(idx[i]===f)idx[i]=t};
+  const find=id=>pal.findIndex(p=>p&&p.id===id);
+  for(const op of S.ops){
+    if(op.t==='merge'){const to=find(op.to);if(to<0)continue;for(const f of op.from){const fi=find(f);if(fi>=0&&fi!==to){remap(fi,to);pal[fi]=null}}}
+    else if(op.t==='replace'){const fi=find(op.from),d=DMC_BY[op.to];if(fi<0||!d)continue;const ex=find('D:'+d.code);if(ex>=0&&ex!==fi){remap(fi,ex);pal[fi]=null}else pal[fi]=entryFromDmc(d)}
+  }
+  if(S.clean)cleanIsolated(idx,W,H);
+  const cnt=new Array(pal.length).fill(0);for(let i=0;i<N;i++)if(idx[i]!==EMPTY)cnt[idx[i]]++;
+  const order=pal.map((p,i)=>i).filter(i=>pal[i]&&cnt[i]>0).sort((a,b)=>cnt[b]-cnt[a]);
+  const ni2=new Int32Array(pal.length).fill(0);order.forEach((o,j)=>ni2[o]=j);
+  for(let i=0;i<N;i++)if(idx[i]!==EMPTY)idx[i]=ni2[idx[i]];
+  const P=order.map((o,j)=>decorate({...pal[o],count:cnt[o]},j));
+  return {w:W,h:H,idx,pal:P,st:P.reduce((a,p)=>a+p.count,0)};
+}
+let thumbBase=null,thumbVer=-1;
+function drawThumb(){
+  if(!src)return;const cv=$('#prevCv');
+  if(thumbVer!==srcVer){const k=Math.min(1,640/src.width,480/src.height),w=Math.max(1,Math.round(src.width*k)),h=Math.max(1,Math.round(src.height*k));
+    cv.width=w;cv.height=h;const x=cv.getContext('2d',{willReadFrequently:true});x.drawImage(src,0,0,w,h);thumbBase=x.getImageData(0,0,w,h);thumbVer=srcVer}
+  const w=cv.width,h=cv.height,x=cv.getContext('2d'),im=new ImageData(new Uint8ClampedArray(thumbBase.data),w,h);
+  if(S.adj.b||S.adj.c||S.adj.s){const d=im.data,rgb=new Uint8ClampedArray(w*h*3);for(let i=0;i<w*h;i++){rgb[i*3]=d[i*4];rgb[i*3+1]=d[i*4+1];rgb[i*3+2]=d[i*4+2]}
+    const o=adjust(rgb,S.adj);for(let i=0;i<w*h;i++){d[i*4]=o[i*3];d[i*4+1]=o[i*3+1];d[i*4+2]=o[i*3+2]}}
+  if(mask){const d=im.data;for(let y=0;y<h;y++)for(let X=0;X<w;X++)if(maskVal(X*src.width/w,y*src.height/h)<128){const i=(y*w+X)*4,v=chk(X,y);d[i]=d[i+1]=d[i+2]=v}}
+  x.putImageData(im,0,0);
+  if(S.crop){const c=S.crop,rx=c.x*w,ry=c.y*h,rw=c.w*w,rh=c.h*h;x.fillStyle='rgba(12,14,20,.55)';x.beginPath();x.rect(0,0,w,h);x.rect(rx,ry,rw,rh);x.fill('evenodd');
+    x.strokeStyle='#fff';x.lineWidth=Math.max(2,w/240);x.strokeRect(rx,ry,rw,rh)}
+  const p=cropPx();$('#prevInfo').textContent=(S.crop?`Výřez ${p.w} × ${p.h} px`:`${src.width} × ${src.height} px`)+(mask?' · bez pozadí':'');
+}
+function schedule(){drawThumb();clearTimeout(timer);timer=setTimeout(compute,160)}
+async function compute(){
+  if(!src)return;const my=++job;
+  try{
+    const cr=cropPx(),W=clamp(S.width|0,10,500),H=Math.max(1,Math.round(W*cr.h/cr.w)),N=W*H;
+    progress(0.03,'Zmenšuji obrázek…');await tick();if(my!==job)return;
+    const gkey=[srcVer,maskVer,cr.x,cr.y,cr.w,cr.h,W].join(',');
+    if(gcache.key!==gkey)gcache={key:gkey,...downsample(cr,W,H)};
+    const empty=gcache.empty,rgb=adjust(gcache.rgb,S.adj),lab=new Float32Array(N*3);
+    for(let i=0;i<N;i++){const l=rgb2lab(rgb[i*3],rgb[i*3+1],rgb[i*3+2]);lab[i*3]=l[0];lab[i*3+1]=l[1];lab[i*3+2]=l[2]}
+    makePreview(cr);
+    const kkey=gkey+'|'+S.adj.b+','+S.adj.c+','+S.adj.s+'|'+S.colors;
+    let cen=kcache.key===kkey?kcache.cen:null;
+    if(!cen){cen=await kmeans(lab,N,S.colors,my,empty);if(!cen)return;kcache={key:kkey,cen}}
+    progress(0.7,'Páruji s přízemi DMC…');await tick();if(my!==job)return;
+    const pal=buildPalette(cen);
+    const idx=await mapPixels(lab,W,H,pal,my,empty);if(!idx)return;
+    progress(0.95,'Dokončuji…');
+    R=finalize(idx,W,H,pal);V.hl=-1;sel.clear();
+    renderAll();
+  }catch(e){console.error(e);toast('Výpočet se nepodařil: '+e.message)}
+  finally{if(my===job)progressDone()}
+}
+
+/* ---------- Bitmapy a vykreslení ---------- */
+const FAB=[236,233,226];
+function buildBitmaps(){
+  const c=document.createElement('canvas');c.width=R.w;c.height=R.h;const x=c.getContext('2d'),im=x.createImageData(R.w,R.h);
+  for(let i=0;i<R.w*R.h;i++){const p=R.idx[i]===EMPTY?FAB:R.pal[R.idx[i]].rgb;im.data[i*4]=p[0];im.data[i*4+1]=p[1];im.data[i*4+2]=p[2];im.data[i*4+3]=255}
+  x.putImageData(im,0,0);V.bmp=c;V.fade=null;
+}
+function buildFade(){
+  const c=document.createElement('canvas');c.width=R.w;c.height=R.h;const x=c.getContext('2d'),im=x.createImageData(R.w,R.h);
+  for(let i=0;i<R.w*R.h;i++){const k=R.idx[i],p=k===EMPTY?FAB:R.pal[k].rgb,on=k===V.hl||k===EMPTY;
+    for(let j=0;j<3;j++)im.data[i*4+j]=on?p[j]:Math.round(p[j]*0.22+255*0.78);im.data[i*4+3]=255}
+  x.putImageData(im,0,0);V.fade=c;
+}
+const RUL=28;
+function sizeCanvas(cv){const dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
+  const x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);return {x,w,h,dpr}}
+function fit(){const cv=$('#pv');if(!R||!cv.clientWidth)return;const w=cv.clientWidth-RUL-16,h=cv.clientHeight-RUL-16;
+  V.z=clamp(Math.min(w/R.w,h/R.h),1,60);V.ox=(w-R.w*V.z)/2+8;V.oy=(h-R.h*V.z)/2+8}
+let rq=0;function requestDraw(){if(!rq)rq=requestAnimationFrame(()=>{rq=0;drawView()})}
+function drawView(){
+  const cv=$('#pv');if(!cv.offsetParent)return;const {x,w,h,dpr}=sizeCanvas(cv);
+  x.fillStyle=getComputedStyle(cv.parentElement).backgroundColor;x.fillRect(0,0,w,h);
+  if(!R)return;if(V.fit){fit();V.fit=false}
+  const z=V.z,X0=RUL+V.ox,Y0=RUL+V.oy,W=R.w,H=R.h,px=v=>Math.round(v*dpr)/dpr+0.5/dpr;
+  x.save();x.beginPath();x.rect(RUL,RUL,w-RUL,h-RUL);x.clip();
+  x.fillStyle='#fff';x.fillRect(X0,Y0,W*z,H*z);
+  if(V.hl>=0&&!V.fade)buildFade();
+  if(S.view!=='sym'){x.imageSmoothingEnabled=false;x.drawImage(V.hl>=0?V.fade:V.bmp,X0,Y0,W*z,H*z)}
+  const c0=Math.max(0,Math.floor((RUL-X0)/z)),c1=Math.min(W,Math.ceil((w-X0)/z)),r0=Math.max(0,Math.floor((RUL-Y0)/z)),r1=Math.min(H,Math.ceil((h-Y0)/z));
+  if(S.view==='sym'&&V.hl>=0){x.fillStyle='#ffe28a';for(let r=r0;r<r1;r++)for(let c=c0;c<c1;c++)if(R.idx[r*W+c]===V.hl)x.fillRect(X0+c*z,Y0+r*z,z,z)}
+  if(S.view!=='color'&&z>=9){
+    const f1=`600 ${Math.round(z*0.7)}px ${SYMFONT}`,f2=`600 ${Math.round(z*0.46)}px ${SYMFONT}`;x.textAlign='center';x.textBaseline='middle';
+    for(let r=r0;r<r1;r++)for(let c=c0;c<c1;c++){const k=R.idx[r*W+c];if(k===EMPTY)continue;const p=R.pal[k];x.font=p.sym.length>1?f2:f1;
+      x.fillStyle=S.view==='sym'?(V.hl>=0&&k!==V.hl?'#c4c4c4':'#111'):(V.hl>=0&&k!==V.hl?'#d0d0d0':p.ink);
+      x.fillText(p.sym,X0+(c+.5)*z,Y0+(r+.54)*z)}
+  }
+  if(z>=4){x.strokeStyle='rgba(0,0,0,.22)';x.lineWidth=1/dpr;x.beginPath();
+    for(let c=c0;c<=c1;c++)if(c%10){const a=px(X0+c*z);x.moveTo(a,Math.max(Y0,RUL));x.lineTo(a,Y0+H*z)}
+    for(let r=r0;r<=r1;r++)if(r%10){const a=px(Y0+r*z);x.moveTo(Math.max(X0,RUL),a);x.lineTo(X0+W*z,a)}x.stroke()}
+  x.strokeStyle='rgba(0,0,0,.8)';x.lineWidth=Math.max(1,Math.min(2,z/6));x.beginPath();
+  for(let c=Math.ceil(c0/10)*10;c<=c1;c+=10){const a=px(X0+c*z);x.moveTo(a,Y0);x.lineTo(a,Y0+H*z)}
+  for(let r=Math.ceil(r0/10)*10;r<=r1;r+=10){const a=px(Y0+r*z);x.moveTo(X0,a);x.lineTo(X0+W*z,a)}x.stroke();
+  x.strokeRect(px(X0),px(Y0),W*z,H*z);
+  if(S.center){x.strokeStyle='rgba(199,43,59,.85)';x.lineWidth=1.5;x.setLineDash([6,4]);x.beginPath();x.moveTo(X0+W/2*z,Y0);x.lineTo(X0+W/2*z,Y0+H*z);x.moveTo(X0,Y0+H/2*z);x.lineTo(X0+W*z,Y0+H/2*z);x.stroke();x.setLineDash([])}
+  x.restore();
+  // pravítka
+  const bg=getComputedStyle(document.body).backgroundColor,ink=getComputedStyle(document.body).color;
+  x.fillStyle=bg;x.fillRect(0,0,w,RUL);x.fillRect(0,0,RUL,h);
+  x.fillStyle=ink;x.font='500 11px Inter,system-ui,sans-serif';x.textAlign='center';x.textBaseline='middle';
+  const step=10*z>=26?10:20*z>=26?20:50;
+  for(let c=Math.ceil(c0/step)*step;c<=c1;c+=step){const a=X0+c*z;if(a>RUL+6&&c>0)x.fillText(c,a,10)}
+  x.save();x.translate(14,0);
+  for(let r=Math.ceil(r0/step)*step;r<=r1;r+=step){const a=Y0+r*z;if(a>RUL+6&&r>0){x.save();x.translate(0,a);x.rotate(-Math.PI/2);x.fillText(r,0,-4);x.restore()}}
+  x.restore();
+  x.fillStyle='#c72b3b';const cx=X0+W/2*z,cy=Y0+H/2*z;
+  if(cx>RUL){x.beginPath();x.moveTo(cx-6,RUL-10);x.lineTo(cx+6,RUL-10);x.lineTo(cx,RUL-1);x.fill()}
+  if(cy>RUL){x.beginPath();x.moveTo(RUL-10,cy-6);x.lineTo(RUL-10,cy+6);x.lineTo(RUL-1,cy);x.fill()}
+  x.fillStyle=bg;x.fillRect(0,0,RUL,RUL);
+}
+
+/* ---------- Ovládání náhledu ---------- */
+function zoomAt(nz,px,py){nz=clamp(nz,1,64);const cx=(px-RUL-V.ox)/V.z,cy=(py-RUL-V.oy)/V.z;V.ox=px-RUL-cx*nz;V.oy=py-RUL-cy*nz;V.z=nz;requestDraw()}
+{
+  const cv=$('#pv'),pts=new Map();let pinch=null;
+  const loc=e=>{const r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}};
+  cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,loc(e));
+    if(pts.size===2){const [a,b]=[...pts.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,z:V.z,m:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}}}});
+  cv.addEventListener('pointermove',e=>{const p=loc(e);
+    if(pts.has(e.pointerId)){const o=pts.get(e.pointerId);
+      if(pts.size===1){V.ox+=p.x-o.x;V.oy+=p.y-o.y;requestDraw()}
+      pts.set(e.pointerId,p);
+      if(pts.size===2&&pinch){const [a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y),m={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+        zoomAt(pinch.z*d/pinch.d,m.x,m.y);V.ox+=m.x-pinch.m.x;V.oy+=m.y-pinch.m.y;pinch.m=m}
+    }else hover(p)});
+  const up=e=>{pts.delete(e.pointerId);if(pts.size<2)pinch=null};
+  cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+  cv.addEventListener('pointerleave',()=>{if(!pts.size)$('#status').textContent='Kolečkem myši nebo dvěma prsty přibližujte, tažením posouvejte.'});
+  cv.addEventListener('wheel',e=>{e.preventDefault();const p=loc(e);zoomAt(V.z*Math.exp(-e.deltaY*0.0016),p.x,p.y)},{passive:false});
+  function hover(p){if(!R)return;const c=Math.floor((p.x-RUL-V.ox)/V.z),r=Math.floor((p.y-RUL-V.oy)/V.z);
+    if(c<0||r<0||c>=R.w||r>=R.h)return;if(R.idx[r*R.w+c]===EMPTY){$('#status').textContent=`Sloupec ${c+1}, řádek ${r+1} · pozadí, nevyšívá se`;return}const q=R.pal[R.idx[r*R.w+c]];
+    $('#status').textContent=`Sloupec ${c+1}, řádek ${r+1} · symbol ${q.sym} · ${q.dmc?'DMC '+q.dmc+' '+q.name:'vlastní '+q.hex+' (≈ DMC '+q.near.code+')'}`}
+  $('#zIn').onclick=()=>zoomAt(V.z*1.35,cv.clientWidth/2,cv.clientHeight/2);
+  $('#zOut').onclick=()=>zoomAt(V.z/1.35,cv.clientWidth/2,cv.clientHeight/2);
+  $('#zFit').onclick=()=>{V.fit=true;requestDraw()};
+  new ResizeObserver(()=>requestDraw()).observe(cv);
+}
+
+/* ---------- Oříznutí ---------- */
+let CRV={ox:0,oy:0,iw:1,ih:1,hv:null},cdrag=null;
+function drawCrop(){
+  const cv=$('#ccv');if(!cv.offsetParent)return;const {x,w,h}=sizeCanvas(cv);x.clearRect(0,0,w,h);if(!src)return;
+  const k=Math.min(w/src.width,h/src.height)*0.94,iw=src.width*k,ih=src.height*k,ox=(w-iw)/2,oy=(h-ih)/2;CRV={ox,oy,iw,ih,hv:CRV.hv};
+  x.drawImage(src,ox,oy,iw,ih);if(ovC)x.drawImage(ovC,ox,oy,iw,ih);
+  const c=S.crop||{x:0,y:0,w:1,h:1},rx=ox+c.x*iw,ry=oy+c.y*ih,rw=c.w*iw,rh=c.h*ih;
+  x.fillStyle='rgba(12,14,20,.58)';x.beginPath();x.rect(ox,oy,iw,ih);x.rect(rx,ry,rw,rh);x.fill('evenodd');
+  x.strokeStyle='rgba(255,255,255,.45)';x.lineWidth=1;x.beginPath();
+  for(let i=1;i<3;i++){x.moveTo(rx+rw*i/3,ry);x.lineTo(rx+rw*i/3,ry+rh);x.moveTo(rx,ry+rh*i/3);x.lineTo(rx+rw,ry+rh*i/3)}x.stroke();
+  x.strokeStyle='#fff';x.lineWidth=2;x.strokeRect(rx,ry,rw,rh);
+  x.fillStyle='#fff';x.strokeStyle='#b71f33';for(const [a,b] of [[rx,ry],[rx+rw,ry],[rx,ry+rh],[rx+rw,ry+rh]]){x.fillRect(a-7,b-7,14,14);x.strokeRect(a-7,b-7,14,14)}
+  const p=cropPx();$('#cropInfo').textContent=`Výřez ${p.w} × ${p.h} px · tažením vyberte oblast, rohy mění velikost, uvnitř posun.`;
+  if(S.cmode==='bg'&&S.tool.startsWith('brush')&&CRV.hv){x.strokeStyle='#fff';x.lineWidth=1.5;x.beginPath();x.arc(CRV.hv.x,CRV.hv.y,S.bgBrush,0,7);x.stroke();x.strokeStyle='#b71f33';x.beginPath();x.arc(CRV.hv.x,CRV.hv.y,S.bgBrush+1.5,0,7);x.stroke()}
+}
+function rectFrom(a,u,v){
+  u=clamp(u,0,1);v=clamp(v,0,1);const dx=u-a[0],dy=v-a[1];let w=Math.abs(dx),h=Math.abs(dy);
+  const rn=S.ratio?S.ratio*src.height/src.width:0;
+  if(rn&&h>0&&w>0){if(w/h>rn)w=h*rn;else h=w/rn}
+  return {x:dx<0?a[0]-w:a[0],y:dy<0?a[1]-h:a[1],w,h};
+}
+function fitRatio(){
+  if(!src||!S.ratio)return;const c=S.crop||{x:0,y:0,w:1,h:1};let pw=c.w*src.width,ph=c.h*src.height;
+  if(pw/ph>S.ratio)pw=ph*S.ratio;else ph=pw/S.ratio;
+  const nw=pw/src.width,nh=ph/src.height;S.crop={x:c.x+(c.w-nw)/2,y:c.y+(c.h-nh)/2,w:nw,h:nh};
+}
+{
+  const cv=$('#ccv');
+  const loc=e=>{const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;return {px,py,u:(px-CRV.ox)/CRV.iw,v:(py-CRV.oy)/CRV.ih}};
+  let bdrag=null;
+  cv.addEventListener('pointerdown',e=>{if(!src||S.cmode!=='bg')return;cv.setPointerCapture(e.pointerId);const p=loc(e);maskPrep();
+    if(S.tool.startsWith('wand')){if(wand(p.u,p.v,S.tool==='wandAdd'))maskChanged(true);else toast(S.tool==='wandAdd'?'Klikněte do odstraněné (šachovnicové) oblasti.':'Tady už pozadí odstraněno je.');return}
+    pushUndo();bdrag=p;brush(p.u,p.v,p.u,p.v,S.tool==='brushAdd');buildOverlay();drawCrop()});
+  cv.addEventListener('pointermove',e=>{if(S.cmode!=='bg')return;const p=loc(e);CRV.hv={x:p.px,y:p.py};
+    if(bdrag){brush(bdrag.u,bdrag.v,p.u,p.v,S.tool==='brushAdd');bdrag=p;buildOverlay()}drawCrop()});
+  const bup=()=>{if(!bdrag)return;bdrag=null;maskChanged(true)};
+  cv.addEventListener('pointerup',bup);cv.addEventListener('pointercancel',bup);cv.addEventListener('pointerleave',()=>{CRV.hv=null;if(S.cmode==='bg')drawCrop()});
+  cv.addEventListener('pointerdown',e=>{if(!src||S.cmode!=='crop')return;cv.setPointerCapture(e.pointerId);const p=loc(e),c=S.crop||{x:0,y:0,w:1,h:1};
+    const cs=[[c.x,c.y,c.x+c.w,c.y+c.h],[c.x+c.w,c.y,c.x,c.y+c.h],[c.x,c.y+c.h,c.x+c.w,c.y],[c.x+c.w,c.y+c.h,c.x,c.y]];
+    for(const q of cs){const sx=CRV.ox+q[0]*CRV.iw,sy=CRV.oy+q[1]*CRV.ih;if(Math.hypot(sx-p.px,sy-p.py)<18){cdrag={m:'r',a:[q[2],q[3]]};return}}
+    if(S.crop&&p.u>c.x&&p.u<c.x+c.w&&p.v>c.y&&p.v<c.y+c.h){cdrag={m:'m',u:p.u,v:p.v,c:{...c}};return}
+    cdrag={m:'n',a:[clamp(p.u,0,1),clamp(p.v,0,1)]}});
+  cv.addEventListener('pointermove',e=>{if(!cdrag)return;const p=loc(e);
+    if(cdrag.m==='m'){const c=cdrag.c;S.crop={...c,x:clamp(c.x+p.u-cdrag.u,0,1-c.w),y:clamp(c.y+p.v-cdrag.v,0,1-c.h)}}
+    else S.crop=rectFrom(cdrag.a,p.u,p.v);
+    drawCrop()});
+  const up=()=>{if(!cdrag)return;cdrag=null;if(S.crop&&(S.crop.w<0.015||S.crop.h<0.015))S.crop=null;
+    if(S.aspect==='lock'&&src){const c=cropPx();S.ratio=c.w/c.h}
+    drawCrop();V.fit=true;schedule()};
+  cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+  new ResizeObserver(()=>drawCrop()).observe(cv);
+  $('#aspect').onchange=e=>{S.aspect=e.target.value;S.ratio=S.aspect==='free'?0:S.aspect==='lock'?(src?cropPx().w/cropPx().h:1):+S.aspect;fitRatio();drawCrop();V.fit=true;schedule()};
+  $('#cropReset').onclick=()=>{S.crop=null;fitRatio();drawCrop();V.fit=true;schedule()};
+}
+
+/* ---------- Porovnání ---------- */
+function makePreview(cr){
+  const k=Math.min(1,900/Math.max(cr.w,cr.h)),w=Math.max(1,Math.round(cr.w*k)),h=Math.max(1,Math.round(cr.h*k)),cv=$('#cmpA');
+  cv.width=w;cv.height=h;const x=cv.getContext('2d');x.drawImage(src,cr.x,cr.y,cr.w,cr.h,0,0,w,h);
+  if(S.adj.b||S.adj.c||S.adj.s){const im=x.getImageData(0,0,w,h),d=im.data,rgb=new Uint8ClampedArray(w*h*3);
+    for(let i=0;i<w*h;i++){rgb[i*3]=d[i*4];rgb[i*3+1]=d[i*4+1];rgb[i*3+2]=d[i*4+2]}
+    const o=adjust(rgb,S.adj);for(let i=0;i<w*h;i++){d[i*4]=o[i*3];d[i*4+1]=o[i*3+1];d[i*4+2]=o[i*3+2]}x.putImageData(im,0,0)}
+  if(mask){const im=x.getImageData(0,0,w,h),d=im.data;for(let y=0;y<h;y++)for(let X=0;X<w;X++)if(maskVal(cr.x+X*cr.w/w,cr.y+y*cr.h/h)<128){const i=(y*w+X)*4,v=chk(X,y);d[i]=d[i+1]=d[i+2]=v}x.putImageData(im,0,0)}
+}
+function renderCmp(){
+  const cv=$('#cmpB'),k=Math.max(1,Math.floor(900/R.w));cv.width=R.w*k;cv.height=R.h*k;const x=cv.getContext('2d');
+  x.imageSmoothingEnabled=false;x.drawImage(V.bmp,0,0,cv.width,cv.height);
+  if(k>=4){x.strokeStyle='rgba(0,0,0,.35)';x.lineWidth=1;x.beginPath();for(let c=10;c<R.w;c+=10){x.moveTo(c*k+.5,0);x.lineTo(c*k+.5,cv.height)}for(let r=10;r<R.h;r+=10){x.moveTo(0,r*k+.5);x.lineTo(cv.width,r*k+.5)}x.stroke()}
+  $('#cmpBc').textContent=`Šablona ${R.w} × ${R.h} křížků, ${R.pal.length} ${plural(R.pal.length,'barva','barvy','barev')}`;
+}
+
+/* ---------- Legenda ---------- */
+function renderLegend(){
+  const tb=$('#legT tbody');
+  tb.innerHTML=R.pal.map((p,i)=>{const sk=skeins(p.count);
+    return `<tr data-i="${i}" class="${i===V.hl?'hl':''}"><td><input type="checkbox" data-c="${i}" ${sel.has(i)?'checked':''} aria-label="Vybrat ke sloučení" style="width:20px;height:20px;accent-color:#b71f33"></td>
+    <td><span class="sw" style="background:${p.hex};color:${p.ink}">${esc(p.sym)}</span></td>
+    <td>${p.dmc?'<b>'+esc(p.dmc)+'</b>':'<span title="Nejbližší DMC">≈ '+esc(p.near.code)+'</span>'}</td>
+    <td>${esc(p.dmc?p.name:'Vlastní '+p.hex+' (≈ '+p.near.name+')')}</td>
+    <td class="n">${ni(p.count)}</td><td class="n">${Math.max(1,Math.ceil(sk))} <small style="color:var(--mute)">(${nf(sk,2)})</small></td>
+    <td><button type="button" class="sb" data-r="${i}">Vyměnit</button></td></tr>`}).join('');
+  const total=R.st,skT=R.pal.reduce((a,p)=>a+Math.max(1,Math.ceil(skeins(p.count))),0),hrs=total/Math.max(1,S.speed);
+  const tiles=[[ni(total),'křížků celkem'],[R.pal.length,plural(R.pal.length,'barva','barvy','barev')+(S.pal==='dmc'?' DMC':' (volné)')],[skT,plural(skT,'přadénko','přadénka','přadének')+' celkem'],['≈ '+(hrs<10?nf(hrs,1):ni(hrs))+' h','odhad času při '+S.speed+' křížcích za hodinu']];
+  $('#totals').innerHTML=tiles.map(t=>`<div><b>${t[0]}</b><span>${t[1]}</span></div>`).join('');
+  $('#bMerge').disabled=sel.size<2;$('#bMerge').textContent=sel.size>1?`Sloučit vybrané (${sel.size})`:'Sloučit vybrané';
+}
+$('#legT').addEventListener('click',e=>{
+  if(!R)return;const cb=e.target.closest('[data-c]'),rb=e.target.closest('[data-r]');
+  if(cb){const i=+cb.dataset.c;cb.checked?sel.add(i):sel.delete(i);renderLegend();return}
+  if(rb){openPicker(+rb.dataset.r);return}
+  const tr=e.target.closest('tr[data-i]');if(tr)setHl(+tr.dataset.i);
+});
+function setHl(i){V.hl=V.hl===i?-1:i;V.fade=null;renderLegend();renderStrip();requestDraw()}
+$('#bMerge').onclick=()=>{if(sel.size<2)return;const ids=[...sel].sort((a,b)=>R.pal[b].count-R.pal[a].count).map(i=>R.pal[i].id);
+  S.ops.push({t:'merge',from:ids.slice(1),to:ids[0]});sel.clear();refinalize();toast('Barvy sloučeny.')};
+$('#bOpsReset').onclick=()=>{if(!S.ops.length)return;S.ops=[];schedule();toast('Úpravy palety zrušeny.')};
+$('#speed').oninput=e=>{S.speed=clamp(+e.target.value||120,10,5000);if(R)renderLegend()};
+function refinalize(){kcache.key&&schedule()}
+/* výběr DMC */
+let pickI=-1;
+function openPicker(i){pickI=i;const p=R.pal[i];$('#dlgT').textContent=`Vyměnit ${p.dmc?'DMC '+p.dmc:'barvu '+p.hex} za…`;$('#dlgQ').value='';fillPicker();$('#dlg').hidden=false;$('#dlgQ').focus()}
+function fillPicker(){const p=R.pal[pickI],q=$('#dlgQ').value.trim().toLowerCase();
+  const list=DMC.map(d=>({d,e:de2000(p.lab,d.lab)})).filter(o=>!q||o.d.code.toLowerCase().includes(q)||o.d.name.toLowerCase().includes(q)).sort((a,b)=>a.e-b.e);
+  $('#dlgL').innerHTML=list.map(o=>`<button type="button" class="it" data-d="${esc(o.d.code)}"><i style="background:${o.d.hex}"></i><b>${esc(o.d.code)}</b> ${esc(o.d.name)}<small>ΔE ${nf(o.e,1)}</small></button>`).join('')||'<p class="note" style="padding:10px">Nic nenalezeno.</p>'}
+$('#dlgQ').oninput=fillPicker;
+const closeDlg=()=>{$('#dlg').hidden=true};
+$('#dlgX').onclick=closeDlg;$('#dlg').addEventListener('click',e=>{if(e.target.id==='dlg')closeDlg()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#dlg').hidden)closeDlg()});
+$('#dlgL').onclick=e=>{const b=e.target.closest('[data-d]');if(!b)return;S.ops.push({t:'replace',from:R.pal[pickI].id,to:b.dataset.d});closeDlg();refinalize();toast('Barva vyměněna za DMC '+b.dataset.d+'.')};
+
+/* ---------- Velikosti ---------- */
+function renderSize(){
+  const W=S.width,H=heightFor(W),wc=cm(W,S.aida),hc=cm(H,S.aida);
+  $('#sizeOut').innerHTML=`<b>${W} × ${H} křížků</b><br>Výšivka: <b>${nf(wc)} × ${nf(hc)} cm</b> na Aidě ${S.aida}<br>Látka s okrajem 5 cm: ${nf(wc+10)} × ${nf(hc+10)} cm`;
+  const ws=[...new Set([...WIDTHS,W])].sort((a,b)=>a-b);
+  $('#sizeT').innerHTML=`<thead><tr><th>Šířka × výška</th>${CTS.map(c=>`<th>Aida ${c}</th>`).join('')}</tr></thead><tbody>`+
+    ws.map(w=>{const h=heightFor(w),cur=w===W;return `<tr class="${cur?'cur':''}"><th>${w} × ${h} křížků</th>${CTS.map(c=>{const a=cm(w,c),b=cm(h,c);
+      return `<td data-w="${w}" data-ct="${c}" class="${cur&&c===S.aida?'cur':''}" style="cursor:pointer">${nf(a)} × ${nf(b)} cm<small>látka ${nf(a+10,0)} × ${nf(b+10,0)} cm</small></td>`}).join('')}</tr>`}).join('')+'</tbody>';
+}
+$('#sizeT').addEventListener('click',e=>{const td=e.target.closest('td[data-w]');if(!td)return;S.width=+td.dataset.w;S.aida=+td.dataset.ct;syncUI();V.fit=true;schedule()});
+
+function renderStrip(){
+  $('#strip').innerHTML=R?R.pal.map((p,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===V.hl}" title="${esc((p.dmc?'DMC '+p.dmc+' ':'')+p.name)}" style="background:${p.hex}"></button>`).join(''):'';
+  $('#palInfo').textContent=R?`použito ${R.pal.length}`:'';
+  $('#opsInfo').textContent=S.ops.length?`Ruční úpravy palety: ${S.ops.length}. Zrušíte je v záložce Legenda.`:'';
+}
+$('#strip').onclick=e=>{const b=e.target.closest('[data-i]');if(b)setHl(+b.dataset.i)};
+
+function renderAll(){
+  if(!R)return;buildBitmaps();renderStrip();renderLegend();renderSize();renderCmp();requestDraw();
+  const cell=S.pdfCell,cpp=Math.floor((210-28)/cell),rpp=Math.floor((297-54)/cell);
+  const n=(a,p)=>a<=p?1:1+Math.ceil((a-p)/Math.max(1,p-S.pdfOv));
+  $('#pdfInfo').textContent=`Vzor se rozdělí přibližně na ${n(R.w,cpp)*n(R.h,rpp)} ${plural(n(R.w,cpp)*n(R.h,rpp),'stránku','stránky','stránek')} A4 (${cpp} × ${rpp} křížků na stránku).`;
+}
+
+/* ---------- Ovládací prvky ---------- */
+function chips(el,vals,fmt,key){$(el).innerHTML=vals.map(v=>`<button type="button" class="chip" data-v="${v}">${fmt(v)}</button>`).join('');
+  $(el).onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;S[key]=+b.dataset.v;syncUI();if(key!=='aida')V.fit=true;key==='aida'?(R&&(renderSize(),renderLegend())):schedule()}}
+chips('#cW',WIDTHS,v=>v,'width');chips('#cCt',CTS,v=>v+' ct','aida');chips('#cK',KS,v=>v,'colors');
+function syncUI(){
+  $$('#cW .chip').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===S.width));$('#wCustom').value=S.width;
+  $$('#cCt .chip').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===S.aida));
+  $$('#cK .chip').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===S.colors));
+  $$('#segPal button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===S.pal));
+  $$('#segView button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.view));
+  $$('#segPdf button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===S.pdfStyle));
+  $('#xDither').checked=S.dither;$('#xClean').checked=S.clean;$('#xCenter').checked=S.center;
+  for(const k of ['b','c','s']){$('#a'+k.toUpperCase()).value=S.adj[k];$('#o'+k.toUpperCase()).textContent=S.adj[k]}
+  $('#pName').value=S.name;$('#pCell').value=String(S.pdfCell);$('#pOv').value=String(S.pdfOv);$('#speed').value=S.speed;$('#aspect').value=S.aspect;
+  if(src)renderSize();
+}
+$('#wCustom').onchange=e=>{S.width=clamp(Math.round(+e.target.value)||100,10,500);syncUI();V.fit=true;schedule()};
+$('#segPal').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;S.pal=b.dataset.p;syncUI();schedule()};
+$('#segView').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;S.view=b.dataset.v;syncUI();requestDraw()};
+$('#segPdf').onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;S.pdfStyle=b.dataset.s;syncUI()};
+$('#xDither').onchange=e=>{S.dither=e.target.checked;schedule()};
+$('#xClean').onchange=e=>{S.clean=e.target.checked;schedule()};
+$('#xCenter').onchange=e=>{S.center=e.target.checked;requestDraw()};
+$('#pName').oninput=e=>{S.name=e.target.value};
+$('#pCell').onchange=e=>{S.pdfCell=+e.target.value;renderAll()};
+$('#pOv').onchange=e=>{S.pdfOv=+e.target.value;renderAll()};
+for(const k of ['b','c','s']){$('#a'+k.toUpperCase()).oninput=e=>{S.adj[k]=+e.target.value;$('#o'+k.toUpperCase()).textContent=S.adj[k];schedule()}}
+$('#bAdjReset').onclick=()=>{S.adj={b:0,c:0,s:0};syncUI();schedule()};
+$('#fImg').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};
+{
+  const d=$('#drop');
+  ['dragenter','dragover'].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.add('over')}));
+  ['dragleave','drop'].forEach(t=>d.addEventListener(t,()=>d.classList.remove('over')));
+  d.addEventListener('drop',e=>{e.preventDefault();loadFile(e.dataTransfer.files[0])});
+  document.addEventListener('dragover',e=>e.preventDefault());
+  document.addEventListener('drop',e=>{e.preventDefault();if(!d.contains(e.target)&&e.dataTransfer.files[0])loadFile(e.dataTransfer.files[0])});
+}
+function showTab(t){$$('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));$$('.pane').forEach(p=>p.classList.toggle('on',p.id==='t-'+t));
+  if(t==='pat')requestDraw();if(t==='crop')drawCrop()}
+$('.tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b)showTab(b.dataset.t)};
+function setCm(m){S.cmode=m;$$('#segCm button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));$('#bgTools').hidden=m!=='bg';$('#cropTools').hidden=m!=='crop';$('#ccv').classList.toggle('bg',m==='bg');drawCrop()}
+function setTool(t){S.tool=t;$$('#segTool button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t))}
+$('#segCm').onclick=e=>{const b=e.target.closest('[data-m]');if(b)setCm(b.dataset.m)};
+$('#segTool').onclick=e=>{const b=e.target.closest('[data-tool]');if(b)setTool(b.dataset.tool)};
+$('#bgTol').oninput=e=>{S.bgTol=+e.target.value;$('#oTol').textContent=S.bgTol};
+$('#bgBrush').oninput=e=>{S.bgBrush=+e.target.value;drawCrop()};
+$('#bgAuto').onclick=autoBg;
+$('#bgUndo').onclick=()=>{if(!undo.length){toast('Není co vrátit.');return}mask=undo.pop();maskChanged(true)};
+$('#bgFit').onclick=()=>{if(!mask){toast('Nejdřív odstraňte pozadí.');return}fitToObject()};
+$('#bgClear').onclick=()=>{if(!mask)return;pushUndo();mask=null;maskChanged(true);$('#bgInfo').textContent='Odstranění pozadí zrušeno, vyšívá se celý obrázek.'};
+$('#bBgTab').onclick=()=>{showTab('crop');setCm('bg');if(!mask)autoBg()};
+setCm('crop');setTool('wandRm');
+$('#bCropTab').onclick=()=>{showTab('crop');setCm('crop')};$('#prevBox').onclick=()=>showTab('crop');
+
+/* ---------- Ukládání souborů ---------- */
+let DLns;
+function getDL(){if(DLns!==undefined)return Promise.resolve(DLns);if(!(window.claude&&window.claude.use))return Promise.resolve(null);
+  return Promise.race([window.claude.use('downloads'),new Promise(r=>setTimeout(()=>r(null),5000))]).then(d=>(DLns=d||null)).catch(()=>null)}
+async function saveFile(name,blob){
+  const dl=await getDL();
+  if(dl){try{await dl.save({filename:name,data:blob});toast('Soubor '+name+' uložen.')}catch(e){if(e&&e.code==='declined')return;toast('Soubor se nepodařilo uložit'+(e&&e.message?': '+e.message:'.'))}return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
+}
+const fileBase=()=>(S.name||'vzor').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')||'vzor';
+
+/* ---------- Kreslení vzoru pro tisk / PNG ---------- */
+function drawChart(x,o){
+  const {c0,r0,cols,rows,cell:z,ox,oy,style,thin,thick,font}=o,W=R.w,H=R.h;
+  if(style!=='bw'){for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const k=R.idx[(r0+r)*W+c0+c];if(k===EMPTY)continue;x.fillStyle=R.pal[k].hex;x.fillRect(ox+c*z,oy+r*z,z,z)}}
+  if(style!=='color'){const f1=`600 ${z*0.7}px ${SYMFONT}`,f2=`600 ${z*0.46}px ${SYMFONT}`;x.textAlign='center';x.textBaseline='middle';
+    for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const k=R.idx[(r0+r)*W+c0+c];if(k===EMPTY)continue;const p=R.pal[k];x.font=p.sym.length>1?f2:f1;x.fillStyle=style==='bw'?'#000':p.ink;x.fillText(p.sym,ox+(c+.5)*z,oy+(r+.54)*z)}}
+  if(o.ovL||o.ovT){x.fillStyle='rgba(110,110,110,.18)';if(o.ovL)x.fillRect(ox,oy,o.ovL*z,rows*z);if(o.ovT)x.fillRect(ox+o.ovL*z,oy,(cols-o.ovL)*z,o.ovT*z)}
+  x.strokeStyle=style==='bw'?'#8c8c8c':'rgba(0,0,0,.4)';x.lineWidth=thin;x.beginPath();
+  for(let c=0;c<=cols;c++)if((c0+c)%10){x.moveTo(ox+c*z,oy);x.lineTo(ox+c*z,oy+rows*z)}
+  for(let r=0;r<=rows;r++)if((r0+r)%10){x.moveTo(ox,oy+r*z);x.lineTo(ox+cols*z,oy+r*z)}x.stroke();
+  x.strokeStyle='#000';x.lineWidth=thick;x.beginPath();
+  for(let c=0;c<=cols;c++)if((c0+c)%10===0||c0+c===W){x.moveTo(ox+c*z,oy);x.lineTo(ox+c*z,oy+rows*z)}
+  for(let r=0;r<=rows;r++)if((r0+r)%10===0||r0+r===H){x.moveTo(ox,oy+r*z);x.lineTo(ox+cols*z,oy+r*z)}x.stroke();
+  x.lineWidth=thin*2;x.strokeRect(ox,oy,cols*z,rows*z);
+  x.fillStyle='#000';x.font=`500 ${font}px Inter,system-ui,sans-serif`;x.textBaseline='middle';x.textAlign='center';
+  for(let c=0;c<=cols;c++){const n=c0+c;if(n%10===0&&n>0){x.fillText(n,ox+c*z,oy-font*0.8);x.fillText(n,ox+c*z,oy+rows*z+font*0.8)}}
+  for(let r=0;r<=rows;r++){const n=r0+r;if(n%10===0&&n>0){x.textAlign='right';x.fillText(n,ox-font*0.4,oy+r*z);x.textAlign='left';x.fillText(n,ox+cols*z+font*0.4,oy+r*z)}}
+  const ac=style==='bw'?'#000':'#c72b3b',a=font*0.75;x.fillStyle=ac;
+  const cx=W/2,cy=H/2;
+  if(cx>=c0&&cx<=c0+cols){const X=ox+(cx-c0)*z;x.beginPath();x.moveTo(X-a,oy-font*2.6);x.lineTo(X+a,oy-font*2.6);x.lineTo(X,oy-font*1.5);x.fill();x.beginPath();x.moveTo(X-a,oy+rows*z+font*2.6);x.lineTo(X+a,oy+rows*z+font*2.6);x.lineTo(X,oy+rows*z+font*1.5);x.fill()}
+  if(cy>=r0&&cy<=r0+rows){const Y=oy+(cy-r0)*z;const L=ox-font*3.2;x.beginPath();x.moveTo(L-font*1.1,Y-a);x.lineTo(L-font*1.1,Y+a);x.lineTo(L,Y);x.fill();const Rr=ox+cols*z+font*3.2;x.beginPath();x.moveTo(Rr+font*1.1,Y-a);x.lineTo(Rr+font*1.1,Y+a);x.lineTo(Rr,Y);x.fill()}
+}
+
+/* ---------- PNG ---------- */
+async function exportPng(style){
+  if(!R)return;progress(0.2,'Kreslím PNG…');await tick();
+  try{
+    const z=clamp(Math.floor(Math.sqrt(13e6/(R.w*R.h))),6,26),font=clamp(Math.round(z*0.7),10,16),m=font*5;
+    const cw=R.w*z+2*m,colW=330,ncol=Math.max(1,Math.floor((cw-40)/colW)),rows=Math.ceil(R.pal.length/ncol),legH=60+rows*30;
+    const cv=document.createElement('canvas');cv.width=cw;cv.height=R.h*z+2*m+legH;const x=cv.getContext('2d');
+    x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);
+    drawChart(x,{c0:0,r0:0,cols:R.w,rows:R.h,cell:z,ox:m,oy:m,style:style==='bw'?'bw':'color',thin:1,thick:Math.max(2,z/6),font});
+    let y0=R.h*z+2*m;x.fillStyle='#000';x.textAlign='left';x.textBaseline='middle';x.font='700 18px Inter,system-ui,sans-serif';
+    x.fillText(`${S.name||'Vzor'} – ${R.w} × ${R.h} křížků, ${nf(cm(R.w,S.aida))} × ${nf(cm(R.h,S.aida))} cm na Aidě ${S.aida}`,20,y0+18);
+    R.pal.forEach((p,i)=>{const cx=20+(i%ncol)*colW,cy=y0+50+Math.floor(i/ncol)*30;
+      x.fillStyle=style==='bw'?'#fff':p.hex;x.fillRect(cx,cy-12,24,24);x.strokeStyle='#666';x.lineWidth=1;x.strokeRect(cx+.5,cy-11.5,23,23);
+      x.fillStyle=style==='bw'?'#000':p.ink;x.textAlign='center';x.font=`600 ${p.sym.length>1?11:16}px ${SYMFONT}`;x.fillText(p.sym,cx+12,cy+1);
+      x.textAlign='left';x.fillStyle='#000';x.font='13px Inter,system-ui,sans-serif';x.fillText(`${p.dmc?'DMC '+p.dmc:'≈ DMC '+p.near.code} ${(p.dmc?p.name:p.hex).slice(0,26)} · ${ni(p.count)}`,cx+32,cy+1)});
+    const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+    progressDone();
+    if(!blob){toast('PNG se nepodařilo vytvořit (vzor je příliš velký).');return}
+    await saveFile(fileBase()+(style==='bw'?'-symboly':'-barevny')+'.png',blob);
+  }finally{progressDone()}
+}
+$('#bPngC').onclick=()=>exportPng('color');$('#bPngB').onclick=()=>exportPng('bw');
+
+/* ---------- PDF (vlastní generátor, stránky jako obrázky 200 dpi) ---------- */
+async function deflate(u8){const s=new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate'));return new Uint8Array(await new Response(s).arrayBuffer())}
+async function pageImage(cv,gray){
+  const w=cv.width,h=cv.height;
+  if('CompressionStream' in window){const d=cv.getContext('2d').getImageData(0,0,w,h).data,out=new Uint8Array(w*h*(gray?1:3));
+    for(let i=0,j=0;i<d.length;i+=4){if(gray)out[j++]=(d[i]*0.299+d[i+1]*0.587+d[i+2]*0.114)|0;else{out[j++]=d[i];out[j++]=d[i+1];out[j++]=d[i+2]}}
+    return {w,h,bytes:await deflate(out),filter:'FlateDecode',cs:gray?'DeviceGray':'DeviceRGB'}}
+  const b=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.93));return {w,h,bytes:new Uint8Array(await b.arrayBuffer()),filter:'DCTDecode',cs:'DeviceRGB'};
+}
+function buildPdf(pages){
+  const enc=new TextEncoder(),parts=[],offs=[];let pos=0;
+  const push=b=>{if(typeof b==='string')b=enc.encode(b);parts.push(b);pos+=b.length};
+  const obj=(id,s)=>{offs[id]=pos;push(`${id} 0 obj\n${s}\nendobj\n`)};
+  push('%PDF-1.4\n%âãÏÓ\n');
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2,`<< /Type /Pages /Kids [${pages.map((p,i)=>(3+i*3)+' 0 R').join(' ')}] /Count ${pages.length} >>`);
+  pages.forEach((p,i)=>{const pid=3+i*3,cid=pid+1,iid=pid+2,cs='q 595.28 0 0 841.89 0 0 cm /Im0 Do Q';
+    obj(pid,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 ${iid} 0 R >> >> /Contents ${cid} 0 R >>`);
+    obj(cid,`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);
+    offs[iid]=pos;push(`${iid} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /${p.cs} /BitsPerComponent 8 /Filter /${p.filter} /Length ${p.bytes.length} >>\nstream\n`);push(p.bytes);push('\nendstream\nendobj\n')});
+  const n=3+pages.length*3,xr=pos;let s=`xref\n0 ${n}\n0000000000 65535 f \n`;for(let i=1;i<n;i++)s+=String(offs[i]).padStart(10,'0')+' 00000 n \n';
+  push(s);push(`trailer\n<< /Size ${n} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF\n`);
+  return new Blob(parts,{type:'application/pdf'});
+}
+async function exportPdf(){
+  if(!R)return;const btn=$('#bPdf');btn.disabled=true;
+  try{
+    const s=200/25.4,PW=Math.round(210*s),PH=Math.round(297*s),cell=S.pdfCell,ov=S.pdfOv;
+    const mL=14,mT=26,cpp=Math.floor((210-2*mL)/cell),rpp=Math.floor((297-mT-28)/cell);
+    const starts=(n,per)=>{const a=[0];let c=0;while(c+per<n){c+=Math.max(1,per-ov);a.push(c)}return a};
+    const cs=starts(R.w,cpp),rs=starts(R.h,rpp),LR=30,legP=Math.ceil(R.pal.length/LR),total=1+legP+cs.length*rs.length;
+    const cv=document.createElement('canvas');cv.width=PW;cv.height=PH;const x=cv.getContext('2d'),pages=[];
+    const start=()=>{x.setTransform(1,0,0,1,0,0);x.fillStyle='#fff';x.fillRect(0,0,PW,PH);x.setTransform(s,0,0,s,0,0);x.textBaseline='alphabetic';x.textAlign='left'};
+    const foot=pn=>{x.fillStyle='#555';x.font='2.6px Inter,system-ui,sans-serif';x.textAlign='left';x.fillText(S.name||'Vzor',14,290);x.textAlign='right';x.fillText(`Strana ${pn} z ${total}`,196,290);x.textAlign='left'};
+    const info=[['Rozměr',`${R.w} × ${R.h} křížků`],['Látka',`Aida ${S.aida} ct`],['Velikost výšivky',`${nf(cm(R.w,S.aida))} × ${nf(cm(R.h,S.aida))} cm`],['Doporučená látka',`${nf(cm(R.w,S.aida)+10)} × ${nf(cm(R.h,S.aida)+10)} cm (okraj 5 cm)`],
+      ['Počet barev',`${R.pal.length} (${S.pal==='dmc'?'příze DMC':'volné barvy'})`],['Křížků celkem',ni(R.st)+(R.st<R.w*R.h?' (pozadí se nevyšívá)':'')],['Odhad času',`≈ ${ni(R.st/S.speed)} h při ${S.speed} křížcích/h`],['Stránky vzoru',`${cs.length} × ${rs.length} (políčko ${String(cell).replace('.',',')} mm, překryv ${ov})`]];
+    // titulní strana
+    progress(0.02,'PDF: titulní strana…');await tick();start();
+    x.fillStyle='#b71f33';x.fillRect(0,0,210,34);x.fillStyle='#fff';x.font='700 9px Outfit,Inter,sans-serif';x.fillText('Šablona pro křížkový steh',14,17);
+    x.font='500 5px Inter,sans-serif';x.fillText(S.name||'Vzor',14,27);
+    const bw=182,bh=118,k=Math.min(bw/R.w,bh/R.h),iw=R.w*k,ih=R.h*k,ix=14+(bw-iw)/2,iy=42+(bh-ih)/2;
+    x.imageSmoothingEnabled=false;x.drawImage(V.bmp,ix,iy,iw,ih);x.strokeStyle='#333';x.lineWidth=0.3;x.strokeRect(ix,iy,iw,ih);
+    let y=172;x.font='3.4px Inter,sans-serif';
+    info.forEach((r,i)=>{const cx=14+(i%2)*92,cy=y+Math.floor(i/2)*11;x.fillStyle='#666';x.font='2.8px Inter,sans-serif';x.fillText(r[0],cx,cy);x.fillStyle='#000';x.font='600 3.6px Inter,sans-serif';x.fillText(r[1],cx,cy+4.6)});
+    y=220;x.fillStyle='#000';x.font='600 3.6px Inter,sans-serif';x.fillText('Rozdělení vzoru na stránky',14,y);
+    const mk=Math.min(182/R.w,52/R.h),mw=R.w*mk,mh=R.h*mk,mx=14,my=y+4;
+    x.globalAlpha=0.35;x.drawImage(V.bmp,mx,my,mw,mh);x.globalAlpha=1;x.strokeStyle='#b71f33';x.lineWidth=0.35;x.font='600 3px Inter,sans-serif';x.textAlign='center';x.textBaseline='middle';
+    let pn0=1+legP;rs.forEach((r0,ri)=>cs.forEach((c0,ci)=>{pn0++;const cw=Math.min(cpp,R.w-c0)*mk,ch=Math.min(rpp,R.h-r0)*mk;x.strokeRect(mx+c0*mk,my+r0*mk,cw,ch);x.fillStyle='#000';x.fillText(String(pn0),mx+c0*mk+cw/2,my+r0*mk+ch/2)}));
+    x.textAlign='left';x.textBaseline='alphabetic';x.fillStyle='#666';x.font='2.6px Inter,sans-serif';
+    x.fillText('Čísla v obdélnících jsou čísla stran. Šedě vystínované řádky a sloupce na stránkách se opakují z předchozí stránky (překryv).',14,my+mh+6);
+    foot(1);pages.push(await pageImage(cv,false));
+    // legenda
+    for(let lp=0;lp<legP;lp++){
+      progress(0.05+0.1*lp/legP,'PDF: legenda…');await tick();start();
+      x.fillStyle='#000';x.font='700 7px Outfit,Inter,sans-serif';x.fillText(lp?'Legenda (pokračování)':'Legenda a spotřeba příze',14,20);
+      const cols=[[14,'Symbol'],[34,'DMC'],[52,'Název'],[150,'Křížků'],[176,'Přadénka']];
+      x.font='600 3px Inter,sans-serif';x.fillStyle='#666';cols.forEach(c=>x.fillText(c[1],c[0],30));
+      x.strokeStyle='#999';x.lineWidth=0.2;x.beginPath();x.moveTo(14,32);x.lineTo(196,32);x.stroke();
+      R.pal.slice(lp*LR,lp*LR+LR).forEach((p,i)=>{const yy=34+i*8;
+        x.fillStyle=S.pdfStyle==='bw'?'#fff':p.hex;x.fillRect(14,yy,7,7);x.strokeStyle='#444';x.lineWidth=0.25;x.strokeRect(14,yy,7,7);
+        if(S.pdfStyle==='bw'){x.fillStyle=p.hex;x.fillRect(22.5,yy,7,7);x.strokeRect(22.5,yy,7,7)}
+        x.fillStyle=S.pdfStyle==='bw'?'#000':p.ink;x.font=`600 ${p.sym.length>1?3.4:5}px ${SYMFONT}`;x.textAlign='center';x.textBaseline='middle';x.fillText(p.sym,17.5,yy+3.8);
+        x.textAlign='left';x.fillStyle='#000';x.font='600 3.4px Inter,sans-serif';x.fillText(p.dmc||('≈ '+p.near.code),34,yy+3.8);
+        x.font='3.2px Inter,sans-serif';x.fillText(p.dmc?p.name:'Vlastní '+p.hex+' (≈ '+p.near.name+')',52,yy+3.8);
+        x.textAlign='right';x.fillText(ni(p.count),168,yy+3.8);const sk=skeins(p.count);x.fillText(`${Math.max(1,Math.ceil(sk))} (${nf(sk,2)})`,196,yy+3.8);x.textAlign='left';x.textBaseline='alphabetic';
+        x.strokeStyle='#ddd';x.lineWidth=0.15;x.beginPath();x.moveTo(14,yy+7.6);x.lineTo(196,yy+7.6);x.stroke()});
+      if(lp===legP-1){const yy=34+Math.min(LR,R.pal.length-lp*LR)*8+8,skT=R.pal.reduce((a,p)=>a+Math.max(1,Math.ceil(skeins(p.count))),0);
+        x.font='600 3.6px Inter,sans-serif';x.fillStyle='#000';x.fillText(`Celkem: ${ni(R.st)} křížků, ${R.pal.length} barev, ${skT} přadének. Odhad času ≈ ${ni(R.st/S.speed)} h.`,14,yy);
+        x.font='2.8px Inter,sans-serif';x.fillStyle='#555';x.fillText(`Spotřeba: cca 1 přadénko na ${ni(1600*S.aida/14)} křížků (Aida ${S.aida}, 2 vlákna). Barvy DMC jsou orientační, ověřte je podle vzorníku.`,14,yy+6)}
+      foot(2+lp);pages.push(await pageImage(cv,false));
+    }
+    // stránky vzoru
+    let pn=1+legP,cnt=0;const n=cs.length*rs.length;
+    for(let ri=0;ri<rs.length;ri++)for(let ci=0;ci<cs.length;ci++){
+      pn++;cnt++;progress(0.15+0.8*cnt/n,`PDF: stránka vzoru ${cnt} z ${n}…`);await tick();start();
+      const c0=cs[ci],r0=rs[ri],cols=Math.min(cpp,R.w-c0),rows=Math.min(rpp,R.h-r0);
+      x.fillStyle='#000';x.font='700 4.2px Outfit,Inter,sans-serif';x.fillText(`${S.name||'Vzor'} – list ${ri+1}/${rs.length} řádek, ${ci+1}/${cs.length} sloupec`,14,10);
+      x.font='2.8px Inter,sans-serif';x.fillStyle='#555';x.fillText(`Sloupce ${c0+1}–${c0+cols}, řádky ${r0+1}–${r0+rows}`,14,14.5);
+      const ox=mL+(210-2*mL-cols*cell)/2;
+      drawChart(x,{c0,r0,cols,rows,cell,ox,oy:mT,style:S.pdfStyle==='bw'?'bw':'both',thin:0.12,thick:0.4,font:2.4,ovL:c0>0?Math.min(ov,cols):0,ovT:r0>0?Math.min(ov,rows):0});
+      x.textBaseline='alphabetic';foot(pn);pages.push(await pageImage(cv,S.pdfStyle==='bw'));
+    }
+    progress(0.97,'PDF: skládám soubor…');await tick();
+    const blob=buildPdf(pages);progressDone();
+    await saveFile(fileBase()+'.pdf',blob);
+  }catch(e){console.error(e);toast('PDF se nepodařilo vytvořit: '+e.message)}
+  finally{progressDone();btn.disabled=false}
+}
+$('#bPdf').onclick=exportPdf;
+
+/* ---------- Projekt JSON ---------- */
+function b64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)}
+function unb64(s){const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+$('#bSave').onclick=async()=>{
+  if(!src||!R){toast('Nejdřív vytvořte šablonu.');return}
+  let mURL=null;if(mask){const c=document.createElement('canvas');c.width=mw;c.height=mh;const x=c.getContext('2d'),im=x.createImageData(mw,mh);for(let i=0;i<mw*mh;i++){im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=mask[i];im.data[i*4+3]=255}x.putImageData(im,0,0);mURL=c.toDataURL('image/png')}
+  const data={app:'krizkovy-steh',version:1,saved:new Date().toLocaleString('cs-CZ'),settings:{...S,adj:{...S.adj},ops:S.ops},image:src.toDataURL('image/jpeg',0.9),mask:mURL,
+    result:{w:R.w,h:R.h,bits:16,grid:b64(new Uint8Array(R.idx.buffer,R.idx.byteOffset,R.idx.byteLength)),pal:R.pal.map(p=>({id:p.id,hex:p.hex,dmc:p.dmc,name:p.name,count:p.count}))}};
+  await saveFile(fileBase()+'.json',new Blob([JSON.stringify(data)],{type:'application/json'}));
+};
+$('#fJson').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const d=JSON.parse(await f.text());if(d.app!=='krizkovy-steh')throw new Error('nejde o projekt této aplikace');
+    const img=new Image();await new Promise((ok,ko)=>{img.onload=ok;img.onerror=()=>ko(new Error('obrázek v projektu je poškozený'));img.src=d.image});
+    Object.assign(S,d.settings);S.adj={b:0,c:0,s:0,...d.settings.adj};S.ops=Array.isArray(d.settings.ops)?d.settings.ops:[];
+    setSource(img,f.name,true);$('#thumb').src=d.image;job++;gcache={key:''};kcache={key:''};
+    if(d.mask){const mi=new Image();await new Promise((ok,ko)=>{mi.onload=ok;mi.onerror=()=>ko(new Error('maska pozadí je poškozená'));mi.src=d.mask});
+      maskPrep();const c=document.createElement('canvas');c.width=mw;c.height=mh;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(mi,0,0,mw,mh);
+      const md=x.getImageData(0,0,mw,mh).data;mask=new Uint8Array(mw*mh);for(let i=0;i<mw*mh;i++)mask[i]=md[i*4]>=128?255:0;maskVer++;buildOverlay()}
+    S.cmode='crop';setCm('crop');
+    if(d.result){const pal=d.result.pal.map((p,i)=>{const rgb=hex2rgb(p.hex.slice(1)),lab=rgb2lab(...rgb);return decorate({id:p.id,hex:p.hex,rgb,lab,dmc:p.dmc,name:p.name,count:p.count,near:p.dmc&&DMC_BY[p.dmc]||nearestDmc(lab)},i)});
+      drawThumb();R={w:d.result.w,h:d.result.h,idx:d.result.bits===16?new Uint16Array(unb64(d.result.grid).buffer):Uint16Array.from(unb64(d.result.grid)),pal,st:pal.reduce((a,p)=>a+p.count,0)};V.hl=-1;sel.clear();syncUI();makePreview(cropPx());renderAll();drawCrop()}
+    else{syncUI();schedule()}
+    toast('Projekt načten.');
+  }catch(err){toast('Projekt nelze načíst: '+err.message)}
+};
+
+/* ---------- Start ---------- */
+const smp=sampleImage();setSource(smp,'Ukázkový obrázek');$('#fname').textContent='Ukázkový obrázek – nahrajte vlastní (JPG, PNG, WEBP)';
+$('#thumb').src=smp.toDataURL('image/png');S.name='Ukázka – domek na kopci';
+syncUI();compute();setTimeout(getDL,0);
+}
+</script>
+</body>
+</html>
